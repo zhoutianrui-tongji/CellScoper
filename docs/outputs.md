@@ -15,11 +15,13 @@ print(spots.obs["subcellular_annotation_support"].value_counts())
 spots.file.close()
 ```
 
-Exclude background (`-1`) when counting domains. The generated run summary can include this background row. If every MetaSpot has ID `-1`, the run found no non-background domains. Domain IDs belong to a single run. Compare gene profiles and spatial patterns before linking domains across samples.
+Exclude background (`-1`) when counting domains. When reading older runs, check the IDs directly because v1.0.0 summaries include the background row. If every MetaSpot has ID `-1`, the run found no non-background domains. Domain IDs belong to a single run. Compare gene profiles and spatial patterns before linking domains across samples.
 
 ## Which labels have support?
 
-Use `subcellular_annotation_validated` for structures supported by held-out markers in this sample. Check `evidence_annotation_report.json` for enrichment and uncertainty. The fallback labels `Nucleus` and `Cytosol` describe segmentation. A structure label indicates RNA enrichment, not a measured organelle boundary.
+Open `evidence_annotation_report.json`. Check `resolution.determinable` before interpreting `resolution.passed`. If the split-half correlation is undefined, the pipeline can continue without establishing resolution. Check `label_rule` and `supported_structures` for the final calls.
+
+Under the default `lens_count` rule, the final, validated and exploratory columns are identical. See `lens_count.structures` for marker tests. Only the [axis rule](configuration.md#label-rule) produces separate filtered views. The fallback labels `Nucleus` and `Cytosol` describe segmentation. A structure label indicates RNA enrichment, not a measured organelle boundary.
 
 ## How much RNA carries a label?
 
@@ -29,8 +31,8 @@ In `cell_structure_features.parquet`, `transcript_share` measures the fraction o
 
 - `adata1.h5ad`: MetaSpot-level object. `obs`: `subcellular_annotation` (final label: a structure placed by the
   annotation step, else `Nucleus`/`Cytosol`), `subcellular_annotation_support`
-  (`segmentation`, `validated` or `unvalidated`), `subcellular_annotation_validated` (only structures that passed
-  held-out validation in this dataset), `subcellular_annotation_exploratory` (relaxed validation),
+  (`segmentation`, `validated` or `unvalidated`), `subcellular_annotation_validated`,
+  `subcellular_annotation_exploratory`,
   `subcellular_annotation_placed` (every structure's best MetaSpot per cell, display only), the MetaDomain summary
   `subcellular_annotation_domain`, per-structure `subcellular_score__*` / `subcellular_q__*`, `meta-domain` (-1 = background) and
   `meta-domain_score`. `obsm`: `X_gene_embedding` and `X_lens` (LENS); `uns["metadomain_discovery"]`: side, nucleus
