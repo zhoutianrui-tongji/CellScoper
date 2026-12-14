@@ -49,7 +49,43 @@
 }
 
 .md-typeset h2 {
-  margin-top: 1.75em;
+  margin-top: 1.85em;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+/* 桌面端隐藏无子项的一级左侧栏，让正文大图和代码块居中舒展 */
+@media screen and (min-width: 76.25em) {
+  .md-sidebar--primary {
+    display: none;
+  }
+}
+
+/* 统一全站按钮颜色，消除深黑蓝与松石青混用 */
+.md-typeset .md-button--primary {
+  background: #0d9488;
+  border-color: #0d9488;
+  color: #ffffff !important;
+}
+
+.md-typeset .md-button--primary:hover,
+.md-typeset .md-button--primary:focus-visible {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #ffffff !important;
+}
+
+.md-typeset code:not(pre code) {
+  border-radius: 0.3rem;
+  padding: 0.12em 0.36em;
+  font-size: 0.84em;
+  background: #eef4f6;
+  color: #14213d;
+}
+
+[data-md-color-scheme="slate"] .md-typeset code:not(pre code) {
+  background: #16233b;
+  color: #e2e8f0;
 }
 
 /* 正文链接统一高亮，易识别可点击（限定在 .md-content，避免影响页脚） */
@@ -79,6 +115,11 @@
 .md-typeset pre > code {
   border-radius: 0.5rem;
   padding: 1rem 2rem 1rem 1.15rem;
+  border: 1px solid #e2e8f0;
+}
+
+[data-md-color-scheme="slate"] .md-typeset pre > code {
+  border-color: var(--cs-border-card);
 }
 
 .md-typeset table:not([class]) td:first-child code {

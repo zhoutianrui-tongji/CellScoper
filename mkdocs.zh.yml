@@ -1,0 +1,62 @@
+site_name: CellScoper
+site_url: https://zhoutianrui-tongji.github.io/CellScoper/zh/
+site_description: 从空间转录组转录本坐标中发现亚细胞结构域并注释已知细胞器分布。
+repo_url: https://github.com/zhoutianrui-tongji/CellScoper
+repo_name: CellScoper
+edit_uri: ""
+docs_dir: docs_zh
+site_dir: site/zh
+theme:
+  name: material
+  language: zh
+  font: false
+  logo: brand/CellScoper-icon-header.svg
+  favicon: brand/favicon.ico
+  palette:
+    - scheme: default
+      primary: custom
+      toggle:
+        icon: material/brightness-7
+        name: 切换至深色模式
+    - scheme: slate
+      primary: custom
+      toggle:
+        icon: material/brightness-4
+        name: 切换至浅色模式
+  features:
+    - navigation.instant
+    - navigation.tabs
+    - navigation.footer
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+nav:
+  - 首页: index.md
+  - 快速开始: start.md
+  - 输入格式: inputs.md
+  - 工作原理: workflow.md
+  - 结果解读: outputs.md
+  - 案例展示: gallery.md
+  - 大规模运行: running.md
+  - 参数配置: configuration.md
+markdown_extensions:
+  - md_in_html
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+extra:
+  alternate:
+    - name: English
+      link: /CellScoper/
+      lang: en
+    - name: 简体中文
+      link: /CellScoper/zh/
+      lang: zh
+extra_css:
+  - guide.css
+extra_javascript:
+  - guide.js

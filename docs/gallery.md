@@ -2,7 +2,7 @@
 
 CellScoper analyzed **168,236 cells** and **479,345,287 transcripts** in a single Atera FFPE human breast cancer section. The tissue map and both close-ups come from the same whole-section run.
 
-[![Whole-section map of MetaSpot assignment and matched views of MetaDomains and reference labels](atera-section.png)](atera-section.png)
+![Whole-section map of MetaSpot assignment and matched views of MetaDomains and reference labels](atera-section.png)
 
 **Left.** Each point marks the mean position of one cell’s boundary vertices. Color shows the fraction of its MetaSpots assigned to any non-background domain. Nuclear and cytoplasmic counts are pooled before division. The red ring marks the field center.
 

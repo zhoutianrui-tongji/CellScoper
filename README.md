@@ -7,21 +7,11 @@
 
 [![Release](https://img.shields.io/github/v/release/zhoutianrui-tongji/CellScoper)](https://github.com/zhoutianrui-tongji/CellScoper/releases) [![License](https://img.shields.io/badge/license-MIT-0D9488)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%2B-1D4ED8)](pyproject.toml)
 
-[Documentation](https://zhoutianrui-tongji.github.io/CellScoper/) · [Installation](https://zhoutianrui-tongji.github.io/CellScoper/start/) · [Input tables](https://zhoutianrui-tongji.github.io/CellScoper/inputs/) · [Results](https://zhoutianrui-tongji.github.io/CellScoper/outputs/) · [Citation](CITATION.cff)
+[Documentation](https://zhoutianrui-tongji.github.io/CellScoper/) · [中文文档](https://zhoutianrui-tongji.github.io/CellScoper/zh/) · [Installation](https://zhoutianrui-tongji.github.io/CellScoper/start/) · [Gallery](https://zhoutianrui-tongji.github.io/CellScoper/gallery/) · [Results](https://zhoutianrui-tongji.github.io/CellScoper/outputs/) · [Citation](CITATION.cff)
 
 CellScoper discovers subcellular domains from RNA positions in segmented cells. It learns recurring spatial patterns without reference labels, then uses marker genes to annotate known structures and checks those labels against held-out markers.
 
 The pipeline takes transcript coordinates, cell boundaries and nuclear boundaries. It has been used with 10x Xenium, Atera and CosMx data.
-
-## Whole-section analysis
-
-CellScoper mapped **479 million transcripts across 168,236 cells** in one human breast cancer section. The tissue map shows the share of each cell’s MetaSpots assigned to a domain. The close-ups compare reference-free domains and marker-based labels in the same 44 × 44 µm field.
-
-[![Atera breast cancer section and matched views of RNA domains and structure labels](docs/atera-section.png)](docs/atera-section.png)
-
-[Explore the whole-section results and field selection](docs/gallery.md) · [Run a whole section](docs/running.md)
-
-*Derived from [10x Genomics Atera FFPE human breast cancer](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
 ## Workflow
 
@@ -31,15 +21,16 @@ CellScoper mapped **479 million transcripts across 168,236 cells** in one human 
 
 ## Documentation
 
-For installation instructions and a complete usage guide, see the [CellScoper documentation](https://zhoutianrui-tongji.github.io/CellScoper/).
+For installation instructions, whole-section examples and a complete usage guide, see the [CellScoper documentation](https://zhoutianrui-tongji.github.io/CellScoper/) ([中文版](https://zhoutianrui-tongji.github.io/CellScoper/zh/)).
 
 - [Get started](https://zhoutianrui-tongji.github.io/CellScoper/start/) with a Linux environment and your first sample.
 - [Explore the workflow](https://zhoutianrui-tongji.github.io/CellScoper/workflow/) from MetaSpots to validated structure labels.
+- [Whole-section gallery](https://zhoutianrui-tongji.github.io/CellScoper/gallery/) showing 168,236 cells and 479M transcripts.
 - [Configure a run](https://zhoutianrui-tongji.github.io/CellScoper/configuration/) or [resume a large analysis](https://zhoutianrui-tongji.github.io/CellScoper/running/).
 
 ## Quick start
 
-After [installation](https://zhoutianrui-tongji.github.io/CellScoper/start/), run from the repository root. For a short CPU check, use the [32-cell notebook](examples/discovery.ipynb). The command below uses all 1,000 example cells. We recommend a CUDA GPU.
+After [installation](https://zhoutianrui-tongji.github.io/CellScoper/start/), run from the repository root with the included 1,000-cell example (`examples/atera/`, CUDA GPU recommended), or try the [32-cell notebook](examples/discovery.ipynb) on CPU.
 
 ```bash
 cellscoper \

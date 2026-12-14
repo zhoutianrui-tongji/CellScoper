@@ -38,8 +38,6 @@ Use a separate output directory for each sample. To change defaults, add `--conf
 
 Open `sample_out/OUTPUT_GUIDE.md` and check the cell and transcript totals. Inspect the figures in `sample_out/figures/` and the validation report before comparing structures.
 
-[Read the results →](outputs.md){ .md-button .md-button--primary }
-
 ## CPU container
 
 Build from the checkout. The container reads and writes files under the mounted working directory. Use a separate output directory to keep each run independent.
@@ -61,3 +59,5 @@ The image uses CPU-only PyTorch. For a full discovery run on a GPU, use the nati
 - **PyTorch uses CPU only (`torch.cuda.is_available()` is `False`)**: reinstall the CUDA build matching your driver from [PyTorch](https://pytorch.org/get-started/locally/) inside `cellscoper-env`.
 - **Zero cells remain after preprocessing**: verify that `cell_id` values match identically across all three tables (check string vs. integer types, leading zeros, and sample suffixes).
 - **All MetaSpots have `meta-domain = -1`**: very small or shallow subsets may not pass split-half reproducibility; try a larger tissue region or more transcripts per cell.
+
+[Read the results →](outputs.md){ .md-button .md-button--primary }
