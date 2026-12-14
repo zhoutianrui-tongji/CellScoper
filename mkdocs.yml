@@ -1,0 +1,38 @@
+site_name: CellScoper
+site_url: https://zhoutianrui-tongji.github.io/CellScoper/
+site_description: Discover subcellular domains and annotate RNA localization patterns in segmented cells.
+repo_url: https://github.com/zhoutianrui-tongji/CellScoper
+repo_name: CellScoper
+edit_uri: ""
+theme:
+  name: material
+  font: false
+  logo: mark.svg
+  favicon: mark.svg
+  palette:
+    primary: custom
+  features:
+    - navigation.tabs
+    - navigation.footer
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+nav:
+  - Home: index.md
+  - Get started: start.md
+  - Input tables: inputs.md
+  - How it works: workflow.md
+  - Results: outputs.md
+  - Running at scale: running.md
+  - Configuration: configuration.md
+markdown_extensions:
+  - md_in_html
+  - attr_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences
+extra_css:
+  - guide.css

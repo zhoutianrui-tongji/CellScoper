@@ -1,0 +1,34 @@
+:root {
+  --md-primary-fg-color: #112e44;
+  --md-primary-bg-color: #fff;
+  --md-typeset-a-color: #006e68;
+  --md-accent-fg-color: #00746e;
+  --md-text-font: system-ui, sans-serif;
+}
+.md-typeset {color: #223c50}
+.md-typeset h1,.md-typeset h2 {color: #112e44; font-weight: 650; letter-spacing: -.035em}
+.md-typeset h2 {margin-top: 1.6em}
+.md-typeset pre>code {border-radius: .45rem; padding: 1rem 2rem 1rem 1rem}
+.md-typeset a.headerlink {color: #00746e}
+.md-tabs__link {font-weight: 550; opacity: .84}
+.md-tabs__item--active .md-tabs__link {color: #75efd2}
+.md-header__topic:first-child {font-weight: 700}
+.intro,.routes {display: grid; align-items: center; gap: 2rem}
+.intro {grid-template-columns: 1.15fr 1fr; padding: 1.5rem 0 1rem; font-size: 1rem}
+.intro h1 {font-size: clamp(2.6rem,6.5vw,4.5rem); letter-spacing: -.065em; line-height: 1.1; margin: .45rem 0 1rem}
+.eyebrow {text-transform: uppercase; font-size: .64rem; font-weight: 700; letter-spacing: .12em; color: #006e68}
+.intro .md-button {font-size: .78rem; border-radius: .4rem; padding: .7em 1em; border: none; margin-top: .45rem}
+.intro .md-button--primary {background: #006e68}
+.intro p:last-child {margin-bottom: 0}
+.intro>p {margin: 0}
+.routes {grid-template-columns: repeat(3,1fr); gap: .85rem; align-items: stretch}
+.routes p {margin: 0}
+.routes a {display: block; height: 100%; padding: 1.2rem; border-radius: .65rem; background: #eff7f6; color: #344c60}
+.routes strong {display: inline-block; color: #006e68; margin-bottom: .35rem}
+.routes a:hover,.routes a:focus-visible {background: #def2ed}
+@media(max-width: 48em) {
+  .intro,.routes {grid-template-columns: 1fr}
+  .intro {padding: 0; gap: .8rem; font-size: .9rem}
+  .intro>p {width: 100%; max-width: 16rem; margin: auto}
+  .intro .md-button {padding: .7em; font-size: .72rem}
+}
