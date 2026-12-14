@@ -20,6 +20,8 @@ Discover subcellular domains from RNA positions, annotate known structures with 
 ![Schematic of RNA positions grouped into subcellular domains](domains.svg)
 </div>
 
+[Explore 168,236 cells in a whole Atera section →](gallery.md)
+
 ## From transcripts to results
 
 <div class="routes" markdown="1">

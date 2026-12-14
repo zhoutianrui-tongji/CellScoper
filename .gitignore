@@ -16,3 +16,9 @@ venv/
 .env
 
 /site/
+/examples/quick_inputs/
+/examples/quick_out/
+/examples/discovery_out/
+/sample_out/
+/container_out/
+/section_out/

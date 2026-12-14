@@ -1,7 +1,7 @@
 """Final outputs: the OUTPUT_GUIDE.md index, the cell-aligned partitioned final table, and compact h5ad writing."""
 
 from contextlib import contextmanager
-from typing import Any, Dict, Mapping
+from typing import Any, Dict, Mapping, Optional
 import hashlib
 import math
 import os
@@ -117,7 +117,7 @@ def _write_output_guide(
     out_dir: str,
     *,
     counts: Mapping[str, Any],
-    annotation_enabled: bool,
+    label_rule: Optional[str],
     primary_data_product: str = "final_data.parquet",
 ) -> str:
     """Write a concise human-readable index of production and audit outputs."""
@@ -130,53 +130,31 @@ def _write_output_guide(
         f"{int(counts.get('n_metadomains') or 0):,} MetaDomains"
     )
     annotation_section = ""
-    if annotation_enabled:
+    if label_rule is not None:
+        rule_description = {
+            "lens_count": (
+                "A held-out marker test selects supported structures. An Otsu threshold on "
+                "LENS evidence sets the target RNA amount. Evidence and structure-axis ranks "
+                "determine placement. The final, validated and exploratory columns carry the same labels."
+            ),
+            "axis": (
+                "Structure-axis scores are thresholded against shuffled genes using `evidence_axis_q`. "
+                "The validated and exploratory columns apply the supported and suggestive filters."
+            ),
+        }[label_rule]
         annotation_section = f"""
 ## Subcellular annotation
 
-- `subcellular_annotation`: the final label. Each MetaSpot has one continuous
-  score per structure, read from the spatial gene embedding and LENS along the
-  direction of the structure's reference markers and averaged over
-  neighbouring MetaSpots of its cell side; a MetaSpot is labelled only when its
-  score clears a threshold set on gene-shuffled cells at the target share of
-  false labels (`evidence_axis_q`). A structure that never beats the shuffle is
-  not labelled anywhere, so cells need not show every structure.
-- `subcellular_score__<structure>`, `subcellular_q__<structure>`: the
-  continuous structure score of each MetaSpot and the estimated share of false
-  labels at that score. `subcellular_annotation_placed` shows every
-  structure's best MetaSpot per cell, for display only.
-- `subcellular_annotation_support`: how far each final label can be trusted.
-  `segmentation`: Nucleus/Cytosol, decided by the nuclear boundary.
-  `validated`: the structure passed held-out marker validation in this dataset;
-  such regions carry more of its marker RNA than the rest of the cell, typically
-  by a few tens of percent, so read them as "enriched for", not "is".
-  `unvalidated`: labelled, without held-out support in this dataset; do not
-  base conclusions on these.
-- `subcellular_annotation_validated`: the final label restricted to
-  structures that passed held-out validation; everything else is `Nucleus` or
-  `Cytosol`. `subcellular_annotation_exploratory`: the same with a relaxed
-  validation criterion.
-- `evidence_annotation_report.json`: per-structure threshold, labelled
-  MetaSpots, held-out marker enrichment with confidence interval and whether
-  it is supported; `unsupported_structures` lists labelled structures without
-  held-out support.
-- `meta-domain`: MetaDomain found from LENS without reference genes
-  (HDBSCAN against gene-shuffled cells), -1 = background; per-MetaDomain side,
-  nucleus share, top genes and nucleus-boundary flag in
-  `adata1.uns["metadomain_discovery"]`. A flagged MetaDomain follows the
-  nucleus-cytoplasm contrast across the nucleus outline.
-- `cell_structure_features.parquet` (with `io.cell_structure_features`):
-  one row per cell side and structure / MetaDomain: label shares (fall with
-  depth) and the pair co-localisation ratio `concentration` (no depth bias,
-  noisy per cell: compare groups by sum(`pair_obs`) / sum(`pair_exp`)).
-
-Comparing cells: use `cell_structure_features.parquet`. A cell's labelled
-share of a structure is its amount, judged by the same threshold in every cell;
-it rises with transcript depth, so compare cell types at matched depth. The
-pair co-localisation ratio measures how concentrated the structure's RNA is
-inside the cell, has no depth bias, and does not rise when a structure fills
-the cell. The `subcellular_score__*` columns are
-relative to the cell's own RNA mixture.
+- `subcellular_annotation` uses `{label_rule}`. {rule_description}
+- Check `resolution` and `supported_structures` in `evidence_annotation_report.json`.
+  If the resolution check fails, only Nucleus and Cytosol are reported.
+- `subcellular_annotation_support` distinguishes segmentation from validated
+  or unvalidated structure labels. Read validated labels as RNA enrichment.
+- `subcellular_score__*` and `subcellular_q__*` describe the structure axes.
+  `subcellular_annotation_placed` is for display only.
+- When enabled, `cell_structure_features.parquet` reports per-side label shares.
+  Compare shares at matched transcript depth. To summarize RNA arrangement
+  across cells, divide summed `pair_obs` by summed `pair_exp` when positive.
 """
     primary_name = os.path.basename(primary_data_product)
     optional_name = (
@@ -187,6 +165,10 @@ relative to the cell's own RNA mixture.
     text = f"""# CellScoper output guide
 
 This successful run contains {count_text}.
+
+The MetaDomain count excludes background (`meta-domain = -1`), even when
+`adata2.h5ad` includes a background row. See `adata1.uns["metadomain_discovery"]`
+for domain profiles, top genes and nuclear fractions.
 
 ## Primary data products
 
@@ -230,7 +212,7 @@ the numbers behind them are in the files above.
   pass/fail per structure, share of MetaSpots per final label, held-out marker
   AUROC against random gene sets.
 - `08_structure_share_vs_depth.png`: labelled share against RNA depth per cell
-  side; the rise with depth is why cells are compared at matched depth.
+  side. Compare cells at matched depth.
 - `09_example_cells.png`: six cells chosen by RNA depth only (10–97%
   quantiles): transcripts with cell and nucleus outlines, MetaSpots, final
   labels and MetaDomains.

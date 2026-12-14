@@ -40,8 +40,8 @@ YAML.
 
 ## execution
 `profile: auto` routes from the realized MetaSpot count: `exact` up to `exact_max_metaspots` (200,000), `sampled` up to
-`sampled_max_metaspots` (2,000,000), `streaming` above (full Atera has ~32M MetaSpots). `streaming` skips full diagnostic
-tables and enables the partitioned final dataset (`io.write_partitioned_dataset`, `partition_rows` rows per part,
+`sampled_max_metaspots` (2,000,000), `streaming` above. `streaming` skips full diagnostic
+tables and supports an opt-in partitioned final dataset (`io.write_partitioned_dataset`, `partition_rows` rows per part,
 default 1,000,000). The plan is written to `intermediate_results/execution_plan.json` and `adata1.uns["execution_plan"]`.
 
 ## module1 (geometry)
@@ -164,17 +164,16 @@ labels are the MetaSpots above the structure-axis threshold described below.
 Reference markers only name a direction: the mean vector of a structure's markers minus the mean vector of all genes,
 in GE (per scale, whitened by the null) and in the LENS decoder. A MetaSpot's score is its representation on that
 direction, averaged over about `evidence_axis_smooth_transcripts` (50) transcripts of neighbouring MetaSpots of its cell
-side. Gene identities are shuffled within cell sides and the score is recomputed; a structure takes the MetaSpots above
+side. For the `axis` rule, gene identities are shuffled within cell sides and the score is recomputed; a structure takes the MetaSpots above
 the lowest score where the null's share above it is at most `evidence_axis_q` (0.2) times the real share. A structure
 that never reaches this gets no MetaSpot. `evidence_axis_source` (`auto|ge|lens|ge+lens`; `auto` = ge+lens when LENS
 ran) picks the read-out.
 
 Label columns: `subcellular_annotation` (final label), `subcellular_annotation_support` (`segmentation`, `validated`,
-`unvalidated`), `subcellular_annotation_validated` (only structures that passed the held-out check),
-`subcellular_annotation_exploratory` (relaxed check), `subcellular_annotation_placed` (each structure's best MetaSpot per
+`unvalidated`), [validated and exploratory views](outputs.md#which-labels-have-support), `subcellular_annotation_placed` (each structure's best MetaSpot per
 cell, display only), `subcellular_score__*` and `subcellular_q__*` (estimated false-label share at that score).
 
-### Held-out validation (reported, does not change labels)
+### Structure-axis validation
 Every marker gene is held out once (`evidence_validation_folds`, 5): it is then neither a neighbour in the MetaSpot
 vectors nor part of a marker direction, and its enrichment in the labelled MetaSpots is compared with other genes
 (`evidence_bootstrap` 2000 resamples, `evidence_axis_validation_cells` 3000 cells, genes with at least
