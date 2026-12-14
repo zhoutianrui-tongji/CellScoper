@@ -1,6 +1,7 @@
 from .runtime import _coerce_pos_int, _joblib_backend, _MAX_SAFE_BLAS_THREADS, _preferred_n_jobs, _replace_frame_columns, _replace_obs_columns
 from typing import Any, Callable, cast, Dict, List, Literal, Mapping, Optional, Tuple, Union
 import functools
+import json
 import logging as _logging
 import os
 import anndata as ad
