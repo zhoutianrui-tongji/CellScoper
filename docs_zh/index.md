@@ -62,17 +62,3 @@ title: CellScoper 中文文档
       --nucleus-boundaries section/nucleus_boundaries.parquet \
       --out-dir section_out --no-show-sample
     ```
-
-<div class="scale-card" markdown="1">
-<div class="scale-metrics">
-  <div><strong>1,000 细胞</strong><span>GPU 上几分钟跑完</span></div>
-  <div><strong>16.8 万细胞 · 4.79 亿转录本</strong><span>单张 24 GB 显卡跑完完整切片</span></div>
-</div>
-
-<div class="scale-links" markdown="1">
-[全切片案例展示](gallery.md)
-[大规模运行](running.md)
-[参数配置](configuration.md)
-[软件引用信息](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/CITATION.cff)
-</div>
-</div>

@@ -62,17 +62,3 @@ Discover subcellular domains from RNA positions, annotate known structures with 
       --nucleus-boundaries section/nucleus_boundaries.parquet \
       --out-dir section_out --no-show-sample
     ```
-
-<div class="scale-card" markdown="1">
-<div class="scale-metrics">
-  <div><strong>1,000 cells</strong><span>Minutes on a GPU</span></div>
-  <div><strong>168k cells · 479M RNAs</strong><span>Full section on a 24 GB GPU</span></div>
-</div>
-
-<div class="scale-links" markdown="1">
-[Whole-section gallery](gallery.md)
-[Running at scale](running.md)
-[Configuration](configuration.md)
-[Citation](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/CITATION.cff)
-</div>
-</div>

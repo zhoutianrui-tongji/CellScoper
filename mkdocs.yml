@@ -39,6 +39,7 @@ nav:
       - Reading results: outputs.md
       - Running at scale: running.md
   - Examples:
+      - End-to-end tutorial: tutorial.md
       - Whole-section gallery: gallery.md
   - Reference:
       - Configuration: configuration.md

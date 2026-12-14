@@ -1,0 +1,173 @@
+# End-to-end tutorial
+
+This walkthrough takes you from raw spatial coordinates on the bundled **1,000-cell Atera breast cancer dataset** (`examples/atera/`) to quality checks, single-cell visualization, and downstream integration with existing cell-type annotations or Scanpy `AnnData` objects.
+
+!!! tip "Interactive notebook version"
+    A runnable notebook covering steps 1–4 is included in the repository at [`examples/discovery.ipynb`](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/discovery.ipynb) (supports a 32-cell `quick = True` CPU check or full 1,000-cell discovery).
+
+## Step 1 — Inspect the three input tables
+
+Verify that all three Parquet tables exist, share the same `cell_id` values, and have matching coordinate units before running the pipeline:
+
+```python
+from pathlib import Path
+import pandas as pd
+
+data_dir = Path("examples/atera")
+rna = pd.read_parquet(data_dir / "spatial_transcripts.parquet")
+cells = pd.read_parquet(data_dir / "cell_boundaries.parquet")
+nuclei = pd.read_parquet(data_dir / "nucleus_boundaries.parquet")
+
+print(f"Transcripts: {len(rna):,}, unique cells: {rna['cell_id'].nunique():,}")
+print("Common cell IDs across all 3 tables:",
+      len(set(rna.cell_id) & set(cells.cell_id) & set(nuclei.cell_id)))
+rna.head()
+```
+
+## Step 2 — Run CellScoper
+
+Run CellScoper from the repository root (a CUDA GPU runs 1,000 cells in a few minutes):
+
+```bash
+cellscoper \
+  --spatial examples/atera/spatial_transcripts.parquet \
+  --cell-boundaries examples/atera/cell_boundaries.parquet \
+  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
+  --out-dir sample_out
+```
+
+## Step 3 — Check QC & annotation validation
+
+Before interpreting biological differences, confirm the run completed, review `resolution.status` and supported structures, and inspect `sample_out/figures/01–10_*.png` (summarized in `sample_out/OUTPUT_GUIDE.md`).
+
+```python
+import json
+from pathlib import Path
+
+out = Path("sample_out")
+manifest = json.loads((out / "run_manifest.json").read_text())
+report = json.loads((out / "evidence_annotation_report.json").read_text())
+
+print("Run status:", manifest["status"])
+print("Counts:", manifest["outputs"]["counts"])
+print("Label rule:", report["label_rule"])
+print("Resolution:", report["resolution"])
+print("Supported structures:", report["supported_structures"])
+```
+
+!!! note "What to look for in the diagnostic figures"
+    - `02_metaspots.png` & `04_lens_training.png`: verify MetaSpot sizes (~15 sites) and positive held-out LENS gain.
+    - `06_metadomains.png`: check MetaDomain sizes, split-half reproducibility, and whether any domain carries the nuclear-boundary flag.
+    - `07_annotation_validation.png`: confirm held-out marker enrichment (> 1.0) for each supported structure.
+
+## Step 4 — Inspect MetaDomains & plot a single cell
+
+Read `adata1.h5ad` to inspect discovered MetaDomains and their top enriched genes, then plot four matched views (RNA coordinates, MetaSpots, MetaDomains, and structure labels) for a representative cell:
+
+```python
+import anndata as ad
+import matplotlib.pyplot as plt
+import pandas as pd
+from matplotlib.lines import Line2D
+
+# 1. Inspect discovered MetaDomains
+spots = ad.read_h5ad(out / "adata1.h5ad", backed="r")
+disc = spots.uns["metadomain_discovery"]
+if len(disc.get("metadomain", [])):
+    print(pd.DataFrame({
+        "metadomain": disc["metadomain"],
+        "side": disc["side"],
+        "top_genes": [g[:60] for g in disc["top_genes"]],
+    }))
+spots.file.close()
+
+# 2. Pick a cell with rich non-background MetaDomains near the 75th depth percentile
+cols = ["cell_id", "x_location", "y_location", "metaspot", "meta-domain", "subcellular_annotation"]
+df = pd.read_parquet(out / "final_data.parquet", columns=cols)
+df["meta-domain"] = df["meta-domain"].astype(int)
+
+depth = df.groupby("cell_id", observed=True).size()
+div = df.loc[df["meta-domain"] >= 0].groupby("cell_id", observed=True)["meta-domain"].nunique()
+rank = pd.DataFrame({"domains": div.reindex(depth.index, fill_value=0),
+                     "dist": (depth - depth.quantile(0.75)).abs()})
+cid = rank.reset_index().sort_values(["domains", "dist", "cell_id"], ascending=[False, True, True]).iloc[0].cell_id
+pts = df.loc[df.cell_id == cid]
+
+# 3. Plot the 4 views
+ink = "#14213D"
+dom_colors = {-1: "#CCD5E1", 0: "#1D4ED8", 1: "#F06449", 2: "#0D9488"}
+lab_colors = {"Cytosol": "#CAD4DE", "Nucleus": "#7188A6"}
+pal = ["#007494", "#C58209", "#862E80", "#CD3B63", "#0D9488"]
+for j, k in enumerate(sorted(set(pts.subcellular_annotation) - set(lab_colors))):
+    lab_colors[k] = pal[j % len(pal)]
+
+fig, axes = plt.subplots(1, 4, figsize=(13, 4), facecolor="white")
+views = [
+    ("RNA positions", ink),
+    ("MetaSpots", plt.get_cmap("tab20")(pd.factorize(pts.metaspot)[0] % 20)),
+    ("MetaDomains", [dom_colors.get(v, "#0EA5E9") for v in pts["meta-domain"]]),
+    ("Structure labels", [lab_colors[v] for v in pts.subcellular_annotation]),
+]
+for ax, (title, c) in zip(axes, views):
+    ax.scatter(pts.x_location, pts.y_location, color=c, s=3, linewidths=0)
+    for bnd, ls in [(cells, "-"), (nuclei, ":")]:
+        v = bnd.loc[bnd.cell_id == cid, ["vertex_x", "vertex_y"]]
+        ax.plot(*pd.concat([v, v.iloc[:1]]).to_numpy().T, ls=ls, color=ink, lw=1.2)
+    ax.set(title=title, aspect="equal")
+    ax.invert_yaxis()
+    ax.set_axis_off()
+plt.tight_layout()
+plt.show()
+```
+
+## Step 5 — Combine with existing cell types & downstream analyses
+
+Once you have cell-type labels or spatial niches from Scanpy / Seurat (indexed by the same `cell_id`), combine them with CellScoper outputs in three ways:
+
+### 5a. Add per-cell structure features to a Scanpy `AnnData`
+
+Pivot `cell_structure_features.parquet` into a `cell × structure` table and attach it directly to `adata_cells.obs` for UMAP coloring or statistical testing:
+
+```python
+features = pd.read_parquet(out / "cell_structure_features.parquet")
+
+# Keep annotated structures (or filter kind == "metadomain" for MD0, MD1, ...)
+struct_tbl = features.loc[features["kind"] == "structure"].copy()
+share_matrix = struct_tbl.pivot_table(
+    index="cell_id", columns="feature", values="layer_transcript_share", aggfunc="mean"
+).add_prefix("share__")
+
+# Merge into your existing cell-level AnnData (cell_id matches adata_cells.obs_names)
+adata_cells.obs = adata_cells.obs.join(share_matrix, how="left")
+```
+
+### 5b. Compare spatial arrangement across cell types (depth-unbiased)
+
+Raw `transcript_share` / `layer_transcript_share` grows with transcript depth and depends on `reference_coverage`. When comparing cell types or conditions:
+
+1. Check `reference_coverage` per cell type before comparing amounts, and compare shares at matched transcript depth.
+2. Use `pooled_concentration` (`sum(pair_obs) / sum(pair_exp)`) to compare spatial clustering of a structure without depth bias:
+
+```python
+from cellscoper.cell_features import pooled_concentration
+
+# cell_types: pandas Series mapping cell_id -> cell type label
+group_conc = pooled_concentration(features, cell_types, min_cells=20)
+print(group_conc.loc[group_conc["kind"] == "structure",
+                     ["group", "feature", "cells", "transcript_share", "concentration"]])
+```
+
+### 5c. Track single-gene relocalization across conditions
+
+Check how an individual gene shifts between compartments (e.g., ER vs. Cytosol or Nucleus) across cell types or treatment conditions using `gene_structure_composition`:
+
+```python
+from cellscoper.cell_features import gene_structure_composition
+
+# Group-resolved subcellular localization per gene and cell side
+comp = gene_structure_composition(
+    pd.read_parquet(out / "final_data.parquet"),
+    groups=cell_types,
+)
+print(comp.loc[comp["feature_name"] == "MY_GENE"].sort_values(["group", "in_nucleus", "fraction"], ascending=False))
+```

@@ -337,49 +337,6 @@
   transform: translateY(-2px);
 }
 
-/* 首页下方命令与规模卡片 */
-.scale-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-top: 1rem;
-  padding: 0.95rem 1.2rem;
-  border-radius: 0.65rem;
-  background: var(--cs-surface-card);
-  border: 1px solid var(--cs-border-card);
-  font-size: 0.78rem;
-}
-
-.scale-metrics {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1.5rem;
-}
-
-.scale-metrics strong {
-  display: block;
-  font-size: 0.86rem;
-  color: var(--cs-heading);
-}
-
-.scale-metrics span {
-  display: block;
-  font-size: 0.68rem;
-  color: var(--cs-text-muted);
-}
-
-.scale-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem 1rem;
-}
-
-.scale-links p {
-  display: contents;
-}
-
 /* 内容区图片灯箱 */
 .md-content img:not(.hero-diagram):not([src*="brand/"]) {
   cursor: zoom-in;
