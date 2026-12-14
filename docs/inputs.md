@@ -1,72 +1,63 @@
 # Input tables
 
-CellScoper expects three primary tabular inputs (CSV or Parquet), with required columns as below.
+CellScoper expects three primary tabular inputs (CSV or Parquet, auto-detected), with fixed required columns as below.
 
-10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. For CosMx or custom segmentations, rename the columns to the schema below.
+!!! tip "10x Xenium compatibility"
+    10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. For CosMx or custom segmentations, rename the columns to match the schema below.
 
-## Transcripts table (`--spatial`)
-- Required columns: `cell_id`, `x_location`, `y_location`, `feature_name`
-- Meaning:
-	- `cell_id`: the cell identifier each transcript belongs to
-	- `x_location`/`y_location`: transcript coordinates in the same units as the polygon vertices
-	- `feature_name`: gene or feature name of the transcript (e.g. `ACTB`)
-	- `z_location`: optional transcript height (same unit as x/y, e.g. Xenium
-	  `transcripts.parquet`); when present, the spatial gene embedding finds
-	  neighbours in 3D, which separates structures better on Atera BRCA.
-	- `overlaps_nucleus`: optional. Nuclear membership is inferred from the
-	  nucleus polygons; the column is required only with
-	  `module1.use_input_nucleus_flags: true` (values `0/1` or `true/false`).
+## Schema & example rows
 
-Example rows
+=== "Transcripts (`--spatial`)"
 
-```csv
-cell_id,x_location,y_location,feature_name
-C001,102.3,55.8,ACTB
-C001,98.1,60.2,GAPDH
-C002,210.0,120.5,TUBB
-```
+    - **Required columns**: `cell_id`, `x_location`, `y_location`, `feature_name`
+    - **Optional columns**:
+      - `z_location`: transcript height in the same unit as `x_location`/`y_location` (e.g. Xenium `transcripts.parquet`). When present, the spatial gene embedding finds neighbours in 3D.
+      - `overlaps_nucleus`: values `0/1` or `true/false`. By default nuclear membership is computed from nucleus polygons; required only with `module1.use_input_nucleus_flags: true`.
 
-## Cell boundaries (`--cell-boundaries`)
-- Required columns: `cell_id`, `vertex_x`, `vertex_y`
-- Meaning:
-	- Each row is one polygon vertex of a cell boundary; vertices with the same `cell_id` are grouped to form the polygon.
-	- Vertex ordering should trace the boundary (clockwise or counter‑clockwise) for each `cell_id`.
+    ```csv
+    cell_id,x_location,y_location,feature_name
+    C001,102.3,55.8,ACTB
+    C001,98.1,60.2,GAPDH
+    C002,210.0,120.5,TUBB
+    ```
 
-Example rows
+=== "Cell boundaries (`--cell-boundaries`)"
 
-```csv
-cell_id,vertex_x,vertex_y
-C001,90.0,40.0
-C001,130.0,40.0
-C001,130.0,80.0
-C001,90.0,80.0
-C002,200.0,100.0
-C002,240.0,100.0
-C002,240.0,140.0
-C002,200.0,140.0
-```
+    - **Required columns**: `cell_id`, `vertex_x`, `vertex_y`
+    - **Meaning**: each row is one polygon vertex; vertices sharing a `cell_id` are grouped in boundary order (clockwise or counter-clockwise) to form the cell polygon.
 
-## Nucleus boundaries (`--nucleus-boundaries`)
-- Schema identical to cell boundaries: `cell_id`, `vertex_x`, `vertex_y`
-- Vertices with the same `cell_id` define the nucleus polygon of that cell.
+    ```csv
+    cell_id,vertex_x,vertex_y
+    C001,90.0,40.0
+    C001,130.0,40.0
+    C001,130.0,80.0
+    C001,90.0,80.0
+    C002,200.0,100.0
+    C002,240.0,100.0
+    C002,240.0,140.0
+    C002,200.0,140.0
+    ```
 
-Example rows
+=== "Nucleus boundaries (`--nucleus-boundaries`)"
 
-```csv
-cell_id,vertex_x,vertex_y
-C001,100.0,50.0
-C001,120.0,50.0
-C001,120.0,70.0
-C001,100.0,70.0
-C002,205.0,105.0
-C002,225.0,105.0
-C002,225.0,125.0
-C002,205.0,125.0
-```
+    - **Required columns**: `cell_id`, `vertex_x`, `vertex_y`
+    - **Meaning**: identical schema to cell boundaries; vertices sharing a `cell_id` define the nuclear polygon of that cell.
+
+    ```csv
+    cell_id,vertex_x,vertex_y
+    C001,100.0,50.0
+    C001,120.0,50.0
+    C001,120.0,70.0
+    C001,100.0,70.0
+    C002,205.0,105.0
+    C002,225.0,105.0
+    C002,225.0,125.0
+    C002,205.0,125.0
+    ```
 
 ## Before you run
-- Column names are fixed as above; validation reports missing required columns.
-- CSV/Parquet are auto‑detected; top‑5 sampling previews print unless `--no-show-sample`.
-- Coordinates should be in the same reference frame for transcripts and boundaries.
 
-Only cells present in all three tables enter preprocessing. Check that identifiers match exactly, including suffixes and leading zeros. The rows above illustrate the format. Use a complete sample for discovery and annotation.
+!!! warning "Verify IDs & coordinate frame"
+    - Only cells present in **all three tables** enter preprocessing; check that `cell_id` formats match exactly (including suffixes and leading zeros).
+    - Transcript coordinates and both boundary polygon tables must share the exact same coordinate frame and units.
+    - Top-5 sampling previews print automatically unless `--no-show-sample` is passed.

@@ -1,63 +1,62 @@
-# Get started
+# Installation & quickstart
 
-Use Linux with Conda and Python 3.9 or newer. A CUDA GPU is recommended for LENS, especially for large samples. The original runs used Rocky Linux 9.4 and a 24 GB GPU.
+Use Linux with Conda and Python 3.9 or newer. A CUDA GPU is recommended for LENS, especially for large samples. Reference whole-section benchmarks ran on Rocky Linux 9.4 with a 24 GB GPU.
 
-## Install CellScoper
+## Install and run { #install-cellscoper }
 
-```bash
-git clone https://github.com/zhoutianrui-tongji/CellScoper.git
-cd CellScoper
-conda create -n cellscoper-env python=3.11
-conda activate cellscoper-env
-python -m pip install -e .
-cellscoper --version
-cellscoper --help
-```
+=== "Conda (GPU, recommended)"
 
-The editable install reads the dependencies from [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). Check that PyTorch can see your GPU with `python -c "import torch; print(torch.cuda.is_available())"`.
+    ```bash
+    git clone https://github.com/zhoutianrui-tongji/CellScoper.git
+    cd CellScoper
+    conda create -n cellscoper-env python=3.11
+    conda activate cellscoper-env
+    python -m pip install -e .
+    cellscoper --version
+    ```
 
-## Try the included data
+    Run the bundled 1,000-cell Atera subset from the repository root (or replace the paths with your own [CSV or Parquet files](inputs.md)):
 
-[Open the Atera tutorial](gallery.md#try-the-smaller-tutorial) for a short CPU check and a 1,000-cell discovery run. No additional data download is required after cloning.
+    ```bash
+    cellscoper \
+      --spatial examples/atera/spatial_transcripts.parquet \
+      --cell-boundaries examples/atera/cell_boundaries.parquet \
+      --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
+      --out-dir sample_out
+    ```
 
-## Run a sample
+=== "Docker (CPU)"
 
-Use the three included tables for the 1,000-cell teaching subset or substitute your own [CSV or Parquet files](inputs.md).
+    Build from the checkout. The container mounts your current directory and uses CPU-only PyTorch (best for installation checks and small tests; use a native GPU environment for full discovery runs):
 
-```bash
-cellscoper \
-  --spatial examples/atera/spatial_transcripts.parquet \
-  --cell-boundaries examples/atera/cell_boundaries.parquet \
-  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
-  --out-dir sample_out
-```
+    ```bash
+    docker build -t cellscoper:cpu .
+    docker run --rm cellscoper:cpu --version
+    docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" cellscoper:cpu \
+      --spatial examples/atera/spatial_transcripts.parquet \
+      --cell-boundaries examples/atera/cell_boundaries.parquet \
+      --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
+      --out-dir container_out
+    ```
 
-Use a separate output directory for each sample. To change defaults, add `--config settings.yaml` with just the [parameters](configuration.md) you want to change.
+!!! tip "No extra download needed & GPU check"
+    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, [open the Atera tutorial notebook](gallery.md#try-the-smaller-tutorial). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Dependencies are pinned in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt).
 
 ## Check the run
 
-Open `sample_out/OUTPUT_GUIDE.md` and check the cell and transcript totals. Inspect the figures in `sample_out/figures/` and the validation report before comparing structures.
+Use a separate output directory for each sample. To override defaults, pass `--config settings.yaml` with only the [parameters](configuration.md) you want to change.
 
-## CPU container
-
-Build from the checkout. The container reads and writes files under the mounted working directory. Use a separate output directory to keep each run independent.
-
-```bash
-docker build -t cellscoper:cpu .
-docker run --rm cellscoper:cpu --version
-docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" cellscoper:cpu \
-  --spatial examples/atera/spatial_transcripts.parquet \
-  --cell-boundaries examples/atera/cell_boundaries.parquet \
-  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
-  --out-dir container_out
-```
-
-The image uses CPU-only PyTorch. For a full discovery run on a GPU, use the native installation above.
+Once finished, open `sample_out/OUTPUT_GUIDE.md` to review cell and transcript totals, inspect diagnostic plots in `sample_out/figures/`, and check `evidence_annotation_report.json` before comparing structures.
 
 ## Troubleshooting
 
-- **PyTorch uses CPU only (`torch.cuda.is_available()` is `False`)**: reinstall the CUDA build matching your driver from [PyTorch](https://pytorch.org/get-started/locally/) inside `cellscoper-env`.
-- **Zero cells remain after preprocessing**: verify that `cell_id` values match identically across all three tables (check string vs. integer types, leading zeros, and sample suffixes).
-- **All MetaSpots have `meta-domain = -1`**: very small or shallow subsets may not pass split-half reproducibility; try a larger tissue region or more transcripts per cell.
+??? question "PyTorch uses CPU only (`torch.cuda.is_available()` is `False`)"
+    Reinstall the CUDA wheel matching your NVIDIA driver from [PyTorch](https://pytorch.org/get-started/locally/) inside `cellscoper-env`.
+
+??? question "Zero cells remain after preprocessing"
+    Verify that `cell_id` values match identically across all three tables — check string vs. integer types, leading zeros, and sample suffixes.
+
+??? question "All MetaSpots have `meta-domain = -1`"
+    Very small or shallow subsets may not pass split-half reproducibility. Try a larger tissue region or cells with higher transcript depth.
 
 [Read the results →](outputs.md){ .md-button .md-button--primary }

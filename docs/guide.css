@@ -35,6 +35,8 @@
 
 .md-typeset {
   color: #223c50;
+  font-size: 0.78rem;
+  line-height: 1.65;
 }
 
 [data-md-color-scheme="slate"] .md-typeset {
@@ -42,10 +44,11 @@
 }
 
 .md-typeset h1,
-.md-typeset h2 {
+.md-typeset h2,
+.md-typeset h3 {
   color: var(--cs-heading);
   font-weight: 680;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
 }
 
 .md-typeset h2 {
@@ -54,14 +57,30 @@
   border-bottom: 1px solid rgba(148, 163, 184, 0.22);
 }
 
-/* 桌面端隐藏无子项的一级左侧栏，让正文大图和代码块居中舒展 */
-@media screen and (min-width: 76.25em) {
-  .md-sidebar--primary {
-    display: none;
-  }
+/* 左侧分组目录树：对标 uv / SpatialData 的清爽层级 */
+.md-nav--primary .md-nav__item--section > .md-nav__link {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--cs-heading);
+  margin-top: 0.6rem;
 }
 
-/* 统一全站按钮颜色，消除深黑蓝与松石青混用 */
+.md-nav--primary .md-nav__link--active {
+  color: var(--md-typeset-a-color);
+  font-weight: 650;
+}
+
+.md-header__topic:first-child {
+  font-weight: 700;
+}
+
+.md-header .md-logo img {
+  height: 1.7rem;
+  width: 1.7rem;
+}
+
+/* 统一全站按钮颜色 */
 .md-typeset .md-button--primary {
   background: #0d9488;
   border-color: #0d9488;
@@ -78,7 +97,7 @@
 .md-typeset code:not(pre code) {
   border-radius: 0.3rem;
   padding: 0.12em 0.36em;
-  font-size: 0.84em;
+  font-size: 0.85em;
   background: #eef4f6;
   color: #14213d;
 }
@@ -94,7 +113,7 @@
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.2em;
-  text-decoration-color: rgba(13, 148, 136, 0.42);
+  text-decoration-color: rgba(13, 148, 136, 0.38);
   transition: text-decoration-color 0.15s ease, color 0.15s ease;
 }
 
@@ -103,7 +122,7 @@
 }
 
 [data-md-color-scheme="slate"] .md-content .md-typeset a:not(.md-button):not(.headerlink) {
-  text-decoration-color: rgba(45, 212, 191, 0.45);
+  text-decoration-color: rgba(45, 212, 191, 0.42);
 }
 
 .md-footer-meta a,
@@ -122,56 +141,87 @@
   border-color: var(--cs-border-card);
 }
 
-.md-typeset table:not([class]) td:first-child code {
-  white-space: nowrap;
-}
-
 .md-typeset a.headerlink {
   color: var(--md-accent-fg-color);
 }
 
-.md-tabs__link {
-  font-weight: 550;
-  opacity: 0.86;
+/* 提示框与折叠问答块精修 */
+.md-typeset .admonition,
+.md-typeset details {
+  border-radius: 0.55rem;
+  box-shadow: none;
+  border-width: 1px;
+  border-left-width: 4px;
+  font-size: 0.76rem;
 }
 
-.md-tabs__item--active .md-tabs__link {
-  color: #5eead4;
-  opacity: 1;
+/* 选项卡美化 */
+.md-typeset .tabbed-set {
+  border: 1px solid #e2e8f0;
+  border-radius: 0.6rem;
+  padding: 0.25rem 0.9rem 0.85rem;
+  background: #ffffff;
 }
 
-.md-header__topic:first-child {
-  font-weight: 700;
+[data-md-color-scheme="slate"] .md-typeset .tabbed-set {
+  border-color: var(--cs-border-card);
+  background: #0f172a;
 }
 
-.md-header .md-logo img {
-  height: 1.75rem;
-  width: 1.75rem;
+.md-typeset .tabbed-labels > label {
+  font-size: 0.72rem;
+  font-weight: 600;
 }
 
-/* Hero 区 */
+/* 表格样式 */
+.md-typeset table:not([class]) {
+  border-radius: 0.5rem;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  font-size: 0.73rem;
+}
+
+[data-md-color-scheme="slate"] .md-typeset table:not([class]) {
+  border-color: var(--cs-border-card);
+}
+
+.md-typeset table:not([class]) th {
+  background: #f1f7f7;
+  color: var(--cs-heading);
+  font-weight: 650;
+}
+
+[data-md-color-scheme="slate"] .md-typeset table:not([class]) th {
+  background: #132238;
+}
+
+.md-typeset table:not([class]) td:first-child code {
+  white-space: nowrap;
+}
+
+/* 首页 Hero（适配三栏中栏宽度） */
 .intro,
 .routes {
   display: grid;
   align-items: center;
-  gap: 2rem;
+  gap: 1.5rem;
 }
 
 .intro {
-  grid-template-columns: 1.15fr 1fr;
-  padding: 1.4rem 0 0.8rem;
-  font-size: 1rem;
+  grid-template-columns: 1.05fr 1fr;
+  padding: 0.6rem 0 0.5rem;
+  font-size: 0.88rem;
 }
 
 .intro h1 {
-  margin: 0.45rem 0 0.55rem;
+  margin: 0.4rem 0 0.5rem;
   line-height: 1;
 }
 
 .intro h1 img {
   display: block;
-  width: min(100%, 23.5rem);
-  margin-left: -0.65rem;
+  width: min(100%, 18.5rem);
+  margin-left: -0.5rem;
 }
 
 .intro h1 .headerlink {
@@ -180,7 +230,7 @@
 
 .eyebrow {
   text-transform: uppercase;
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.12em;
   color: var(--md-typeset-a-color);
@@ -189,27 +239,16 @@
 .intro-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.65rem;
-  margin-top: 0.9rem;
+  gap: 0.55rem;
+  margin-top: 0.85rem;
 }
 
 .intro .md-button {
-  font-size: 0.78rem;
+  font-size: 0.74rem;
   border-radius: 0.45rem;
-  padding: 0.68em 1.1em;
+  padding: 0.62em 1em;
   margin: 0;
   text-decoration: none;
-}
-
-.intro .md-button--primary {
-  background: #0d9488;
-  border-color: #0d9488;
-  color: #ffffff;
-}
-
-.intro .md-button--primary:hover {
-  background: #0f766e;
-  border-color: #0f766e;
 }
 
 .intro .md-button:not(.md-button--primary) {
@@ -238,14 +277,14 @@
 .platform-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 1rem;
+  gap: 0.4rem;
+  margin-top: 0.85rem;
 }
 
 .platform-tags span {
   display: inline-block;
-  padding: 0.24rem 0.62rem;
-  font-size: 0.7rem;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.66rem;
   font-weight: 600;
   border-radius: 999px;
   background: var(--cs-surface-tag);
@@ -264,7 +303,7 @@
 /* 三步路线卡片 */
 .routes {
   grid-template-columns: repeat(3, 1fr);
-  gap: 0.9rem;
+  gap: 0.8rem;
   align-items: stretch;
 }
 
@@ -275,19 +314,20 @@
 .routes a {
   display: block;
   height: 100%;
-  padding: 1.2rem 1.25rem;
-  border-radius: 0.7rem;
+  padding: 1rem 1.1rem;
+  border-radius: 0.65rem;
   background: var(--cs-surface-card);
   border: 1px solid var(--cs-border-card);
   color: var(--cs-text-muted) !important;
   text-decoration: none !important;
+  font-size: 0.74rem;
   transition: background 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
 }
 
 .routes strong {
   display: inline-block;
   color: var(--md-typeset-a-color);
-  margin-bottom: 0.35rem;
+  margin-bottom: 0.3rem;
 }
 
 .routes a:hover,
@@ -297,46 +337,37 @@
   transform: translateY(-2px);
 }
 
-/* Quick start & Scale 双栏 */
-.quick-grid {
-  display: grid;
-  grid-template-columns: 1.15fr 1fr;
-  gap: 1rem;
-  align-items: center;
-}
-
-.quick-cli .highlight,
-.quick-cli pre {
-  margin: 0;
-}
-
-[data-md-color-scheme="slate"] .quick-cli pre > code {
-  border: 1px solid var(--cs-border-card);
-}
-
+/* 首页下方命令与规模卡片 */
 .scale-card {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  padding: 1.05rem 1.25rem;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding: 0.95rem 1.2rem;
   border-radius: 0.65rem;
   background: var(--cs-surface-card);
   border: 1px solid var(--cs-border-card);
-  font-size: 0.84rem;
-}
-
-.scale-card > p {
-  margin: 0;
+  font-size: 0.78rem;
 }
 
 .scale-metrics {
-  display: grid;
-  grid-template-columns: 1fr 1.25fr;
-  gap: 0.75rem;
-  margin: 0.65rem 0 0.75rem;
-  padding: 0.6rem 0;
-  border-top: 1px solid var(--cs-border-card);
-  border-bottom: 1px solid var(--cs-border-card);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.scale-metrics strong {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--cs-heading);
+}
+
+.scale-metrics span {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--cs-text-muted);
 }
 
 .scale-links {
@@ -347,18 +378,6 @@
 
 .scale-links p {
   display: contents;
-}
-
-.scale-metrics strong {
-  display: block;
-  font-size: 0.92rem;
-  color: var(--cs-heading);
-}
-
-.scale-metrics span {
-  display: block;
-  font-size: 0.72rem;
-  color: var(--cs-text-muted);
 }
 
 /* 内容区图片灯箱 */
@@ -388,31 +407,25 @@
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
 }
 
-@media (max-width: 48em) {
+@media (max-width: 56em) {
   .intro,
-  .routes,
-  .quick-grid {
+  .routes {
     grid-template-columns: 1fr;
   }
 
   .intro {
     padding: 0.3rem 0 0;
     gap: 1rem;
-    font-size: 0.92rem;
+    font-size: 0.85rem;
   }
 
   .intro h1 img {
-    margin-left: -0.45rem;
+    margin-left: -0.35rem;
   }
 
   .intro > p {
     width: 100%;
     max-width: 19rem;
     margin: auto;
-  }
-
-  .intro .md-button {
-    padding: 0.65em 0.95em;
-    font-size: 0.74rem;
   }
 }

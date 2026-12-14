@@ -21,7 +21,8 @@ spots.file.close()
 
 打开 `evidence_annotation_report.json`，在解读 `resolution.passed` 之前请先检查 `resolution.determinable` 与 `resolution.status`（`pass`、`fail` 或 `indeterminate`），并查看 `label_rule` 和 `supported_structures`。
 
-在默认的 `evidence_table`（以及 `lens_count`）规则下，`subcellular_annotation`、`subcellular_annotation_validated` 与 `subcellular_annotation_exploratory` 三列结果一致；同时每个结构还会输出可重叠的独立布尔图层 `subcellular_label__<structure>`。只有 `axis` 规则会给出不同的严格/宽松过滤列。未归入已知结构的区域标注为分割兜底标签 `Nucleus` 或 `Cytosol`。注意：结构标签表示该局部区域富集相应结构的参考 RNA，并非物理测量得到的细胞器膜边界。
+!!! note "如何理解结构注释标签"
+    在默认的 `evidence_table`（以及 `lens_count`）规则下，`subcellular_annotation`、`subcellular_annotation_validated` 与 `subcellular_annotation_exploratory` 三列结果一致；同时每个结构还会输出可重叠的独立布尔图层 `subcellular_label__<structure>`。只有 `axis` 规则会给出不同的严格/宽松过滤列。未归入已知结构的区域标注为分割兜底标签 `Nucleus` 或 `Cytosol`——结构标签表示该局部区域富集相应结构的参考 RNA，并非物理测量得到的细胞器膜边界。
 
 ## 每个细胞里各结构占多少 RNA？
 

@@ -1,4 +1,4 @@
-# Read the results
+# Reading results
 
 Open `sample_out/OUTPUT_GUIDE.md` for the run summary and figure index.
 
@@ -15,17 +15,18 @@ print(spots.obs["subcellular_annotation_support"].value_counts())
 spots.file.close()
 ```
 
-Exclude background (`-1`) when counting domains. When reading older runs, check the IDs directly because v1.0.0 summaries include the background row. If every MetaSpot has ID `-1`, the run found no non-background domains. Domain IDs belong to a single run. Compare gene profiles and spatial patterns before linking domains across samples.
+Exclude background (`-1`) when counting domains. When reading older runs, check the IDs directly because v1.0.0 summaries include the background row. If every MetaSpot has ID `-1`, the run found no non-background domains. Domain IDs belong to a single run — compare gene profiles and spatial patterns before linking domains across samples.
 
 ## Which labels have support?
 
 Open `evidence_annotation_report.json`. Check `resolution.determinable` and `resolution.status` (`pass`, `fail`, or `indeterminate`) before interpreting `resolution.passed`. Check `label_rule` and `supported_structures` for the final calls.
 
-Under the default `evidence_table` rule (as with `lens_count`), `subcellular_annotation`, `subcellular_annotation_validated`, and `subcellular_annotation_exploratory` carry the same supported calls; individual structures also write overlapping boolean layers `subcellular_label__<structure>`. Only the [axis rule](configuration.md#label-rule) produces separate filtered views. The fallback labels `Nucleus` and `Cytosol` describe segmentation. A structure label indicates RNA enrichment, not a measured organelle boundary.
+!!! note "Interpreting annotation labels"
+    Under the default `evidence_table` rule (as with `lens_count`), `subcellular_annotation`, `subcellular_annotation_validated`, and `subcellular_annotation_exploratory` carry the same supported calls; individual structures also write overlapping boolean layers `subcellular_label__<structure>`. Only the [axis rule](configuration.md#label-rule) produces separate filtered views. The fallback labels `Nucleus` and `Cytosol` describe segmentation — a structure label indicates RNA enrichment, not a measured organelle boundary.
 
 ## How much RNA carries a label?
 
-In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. Compare cells at matched RNA depth. The pair statistic measures spatial arrangement separately. See the [feature definitions](configuration.md#cell-x-structure-table).
+In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. Compare cells at matched RNA depth; the pair `concentration` statistic measures spatial arrangement separately without depth bias. See the [feature definitions](configuration.md#cell-x-structure-table).
 
 ```python
 import pandas as pd

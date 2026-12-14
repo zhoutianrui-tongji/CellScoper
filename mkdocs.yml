@@ -23,24 +23,33 @@ theme:
         name: Switch to light mode
   features:
     - navigation.instant
-    - navigation.tabs
+    - navigation.sections
     - navigation.footer
     - navigation.top
     - content.code.copy
+    - content.tabs.link
     - search.highlight
 nav:
-  - Home: index.md
-  - Get started: start.md
-  - Input tables: inputs.md
-  - How it works: workflow.md
-  - Results: outputs.md
-  - Gallery: gallery.md
-  - Running at scale: running.md
-  - Configuration: configuration.md
+  - Introduction: index.md
+  - Getting started:
+      - Installation & quickstart: start.md
+      - Input tables: inputs.md
+  - User guide:
+      - How it works: workflow.md
+      - Reading results: outputs.md
+      - Running at scale: running.md
+  - Examples:
+      - Whole-section gallery: gallery.md
+  - Reference:
+      - Configuration: configuration.md
 markdown_extensions:
   - md_in_html
   - attr_list
   - tables
+  - admonition
+  - pymdownx.details
+  - pymdownx.tabbed:
+      alternate_style: true
   - toc:
       permalink: true
   - pymdownx.highlight:

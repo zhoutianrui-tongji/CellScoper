@@ -1,6 +1,5 @@
 ---
 hide:
-  - navigation
   - toc
   - footer
 title: CellScoper 中文文档
@@ -15,7 +14,7 @@ title: CellScoper 中文文档
 从单个 RNA 分子的空间坐标出发，无监督发现亚细胞结构域，结合参考证据注释已知细胞器并定量每个细胞的 RNA 分布份额。
 
 <div class="intro-actions" markdown="1">
-[快速开始](start.md){ .md-button .md-button--primary } [了解工作原理 →](workflow.md){ .md-button }
+[快速开始](start.md){ .md-button .md-button--primary } [工作原理 →](workflow.md){ .md-button }
 </div>
 
 <div class="platform-tags">
@@ -42,35 +41,38 @@ title: CellScoper 中文文档
 
 </div>
 
-## 快速命令与处理规模
+## 快速命令
 
-<div class="quick-grid" markdown="1">
-<div class="quick-cli" markdown="1">
+=== "1,000 细胞示例"
 
-```bash
-cellscoper \
-  --spatial examples/atera/spatial_transcripts.parquet \
-  --cell-boundaries examples/atera/cell_boundaries.parquet \
-  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
-  --out-dir sample_out
-```
+    ```bash
+    cellscoper \
+      --spatial examples/atera/spatial_transcripts.parquet \
+      --cell-boundaries examples/atera/cell_boundaries.parquet \
+      --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
+      --out-dir sample_out
+    ```
 
-</div>
+=== "整张组织切片"
+
+    ```bash
+    cellscoper --config section.yaml \
+      --spatial section/spatial_transcripts.parquet \
+      --cell-boundaries section/cell_boundaries.parquet \
+      --nucleus-boundaries section/nucleus_boundaries.parquet \
+      --out-dir section_out --no-show-sample
+    ```
+
 <div class="scale-card" markdown="1">
-
-**要跑整张组织切片？**
-
 <div class="scale-metrics">
   <div><strong>1,000 细胞</strong><span>GPU 上几分钟跑完</span></div>
-  <div><strong>16.8 万细胞</strong><span>单张 24 GB 显卡跑完 4.79 亿条转录本</span></div>
+  <div><strong>16.8 万细胞 · 4.79 亿转录本</strong><span>单张 24 GB 显卡跑完完整切片</span></div>
 </div>
 
 <div class="scale-links" markdown="1">
 [全切片案例展示](gallery.md)
-[大规模运行指南](running.md)
+[大规模运行](running.md)
 [参数配置](configuration.md)
 [软件引用信息](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/CITATION.cff)
-</div>
-
 </div>
 </div>
