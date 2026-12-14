@@ -4,9 +4,7 @@ A **MetaSpot** is a connected patch within one cell. A **MetaDomain** groups Met
 
 ![CellScoper overview](cellscoper_overview.png)
 
-From transcripts and segmentation masks to MetaSpots (a), label-free MetaSpot representations (b), reference-guided
-structure labels and reference-free MetaDomains (c), and the cell × structure table (d). All cells and plots are
-schematic; organelle illustrations adapted from Servier Medical Art (CC BY 3.0).
+MetaSpot construction from transcripts and masks (a), label-free GE and LENS representations (b), reference-based annotation and cluster-based MetaDomains (c), and downstream analyses across cell × structure tables (d).
 
 ## Pipeline
 
@@ -29,18 +27,17 @@ With the packaged `config/params.yaml` the pipeline runs these steps:
    directions of the LENS embedding that real MetaSpots take far more often than gene-shuffled cells, found by
    density (HDBSCAN, nucleus and cytoplasm together) and kept when both halves of the cells show them. Their number
    comes from the data; other MetaSpots are background (`meta-domain = -1`). **M6** pools MetaDomains into `adata2`.
-6. **Annotation** (`annotation.evidence_label_rule: lens_count`, `cellscoper/lens_count.py`) labels known structures
-   in three steps. *Gate*: a structure is labelled only if, in the LENS decoder, held-out reference markers rank above
-   expression-matched random gene sets (z >= 3). *Amount*: each gene gets a weight along the structure's marker
-   direction; a MetaSpot's evidence is the mean weight of its transcripts, and one Otsu threshold per structure over all
-   MetaSpots of its side sets how many transcripts of each cell side count for the structure. *Place*: within each cell
-   side, MetaSpots are ranked by the mean of two percentile ranks, this evidence and the structure-axis score
-   (`cellscoper/structure_axes.py`: the marker direction in GE and LENS, averaged over neighbouring MetaSpots), and the
-   structure takes MetaSpots from the top until its amount is filled. Held-out reference markers then test every
-   labelled structure. References: RNALocate v3, APEX-seq and `src/extra_reference_markers.tsv` (CAP-seq ER,
-   multi-method OMM, nuclear structures from genome position). The earlier structure-axis rule (labels above a
-   threshold set on gene-shuffled cells) remains available as `evidence_label_rule: axis`.
-7. **Cell × structure table** (`cellscoper/cell_features.py`): per cell side, structure label and MetaDomain, the labelled share of MetaSpots and transcripts (amount; compare at matched transcript depth) and a pair
-   co-localisation ratio (arrangement; compare groups with sum(`pair_obs`) / sum(`pair_exp`)).
+6. **Annotation** (default `annotation.evidence_label_rule: evidence_table`, `cellscoper/evidence_table.py`) labels known
+   structures using a bundled 20-study RNA localization evidence table (`src/rna_localization_evidence.tsv`). Each study is
+   gated on its own in the LENS decoder against expression-matched random gene sets; MetaSpots where the structure-axis
+   false-label estimate is at most `evidence_axis_q` form per-structure label layers (`subcellular_label__<structure>`,
+   which may overlap, as ER and Mitochondria do), and per-cell amounts follow `evidence_layer_amount` (`cell_signal` by
+   default). `subcellular_annotation` keeps one label per MetaSpot (lowest `q`), and held-out reference markers validate
+   every labelled structure. The v1.0.0 Otsu-threshold rule (`evidence_label_rule: lens_count`) and the earlier
+   structure-axis rule (`evidence_label_rule: axis`) remain available in [configuration](configuration.md#label-rule).
+7. **Cell × structure table** (`cellscoper/cell_features.py`): writes `cell_structure_features.parquet` (per cell side,
+   structure label and MetaDomain: labelled share of MetaSpots and transcripts, per-layer `layer_*_share`, pair
+   co-localisation `concentration`, and `reference_coverage`) and `gene_structure_composition.parquet` (per gene, side,
+   and final label).
 
 No subcellular gold label is used to train the representation or to find the MetaDomains.

@@ -43,6 +43,7 @@ YAML.
 `sampled_max_metaspots` (2,000,000), `streaming` above. `streaming` skips full diagnostic
 tables and supports an opt-in partitioned final dataset (`io.write_partitioned_dataset`, `partition_rows` rows per part,
 default 1,000,000). The plan is written to `intermediate_results/execution_plan.json` and `adata1.uns["execution_plan"]`.
+For Parquet inputs exceeding `sharded_min_transcripts` (600,000,000), `sharded_pipeline.py` processes independent stages in shards of whole cells up to `shard_max_transcripts` (400,000,000) each while keeping learning, thresholds, and amount ranking whole-section.
 
 ## module1 (geometry)
 - `include_directional` (bool): add directional features (sin/cos of the angle around the nucleus). Default: `true`.
@@ -152,18 +153,64 @@ nucleus-boundary check, decoder gene profiles and top genes). Gene-shuffled inpu
 - `method` (`evidence|none`): `none` skips annotation.
 
 ### Label rule
-`evidence_label_rule` (`lens_count|axis`, default `lens_count` since v1.0.0). `lens_count` (`cellscoper/lens_count.py`):
+`evidence_label_rule` (`lens_count|axis|evidence_table`, default `evidence_table`; `lens_count` was the default in v1.0.0). `lens_count` (`cellscoper/lens_count.py`):
 a structure is labelled only if held-out reference markers rank above expression-matched random gene sets in the LENS
 decoder (z >= 3); the number of transcripts labelled per cell side comes from LENS gene weights along the marker
 direction (one Otsu threshold per structure over all MetaSpots of its side, so amounts are comparable across cells);
-where they go within the cell follows the mean of the evidence rank and the structure-axis score rank below. `axis`:
+where they go within the cell follows the mean of the evidence rank and the structure-axis score rank below.
+`evidence_amount_threshold` (`otsu|random|permuted`, default `otsu`) sets that per-structure threshold: `otsu` is the Otsu
+threshold of the evidence; the resulting share is relative, and random gene sets can reach similar shares; `random` uses the 95th
+percentile of the evidence that 10 expression-matched random gene sets give on the same MetaSpots, so the amount is
+what exceeds random genes; `permuted` uses the 95th percentile after shuffling the structure's own gene weights 10 times
+among genes of the same expression decile, which keeps the weight distribution and randomises only which genes carry it. `axis`:
 labels are the MetaSpots above the structure-axis threshold described below.
+
+`evidence_table` (`cellscoper/evidence_table.py`) names structures with the RNA localization evidence table described
+under Reference. Each study of a structure is gated on its own in the LENS decoder (held-out study genes against
+expression-matched random gene sets, z threshold Bonferroni-corrected for the number of studies); a structure is labelled
+when at least two studies pass. Nuclear structures drop genes that also have ER or mitochondrial evidence (perinuclear ER
+and the projection of 3D cells put such RNA over the nucleus). Structure axes use, on each side, only genes without
+evidence for another structure of that side (`evidence_axis_specific_cytoplasm: true`, the default; with `false` the
+cytoplasmic axes use all evidence genes, and ER and Mitochondria, which share about half of their evidence genes, give
+almost the same axis). A MetaSpot takes a passing structure of its side whose `subcellular_q__*` is at most
+`evidence_axis_q`; among several, the lowest `q` wins (ties go to ER in the cytoplasm).
+
+How much of a cell carries a cytoplasmic label is set by `evidence_layer_amount`. With `cell_signal` (default), each
+cell with at least 50 cytoplasmic transcripts gets a structure signal. With `evidence_amount_signal: covered` (default)
+it is the share of the structure's evidence genes among the cell's transcripts from genes of the localization reference
+(evidence-table genes and the markers of every structure), so abundant genes outside the reference (immunoglobulins,
+apolipoproteins) enter neither the numerator nor the denominator; `top_genes` instead takes the share among all
+transcripts after leaving out the cell's own `evidence_amount_top_genes` (default 20) most expressed genes. With
+`evidence_amount_shrink: true` (default) the signal is shrunk toward the dataset share by an empirical-Bayes
+(beta-binomial) estimate whose strength comes from the between-cell variance, so cells with few transcripts do not take
+extreme ranks. The positive per-cell layer shares from the `q` threshold are kept as the target distribution and
+mapped by quantile interpolation onto cells whose signal is positive and whose transcripts include at least one marker
+gene (cells with no markers or non-positive signal get zero; if fewer than 10 eligible cells have positive `q`-layer
+shares while at least 10 eligible cells exist, the `q`-threshold layer is kept unchanged); inside each cell the MetaSpots
+with the highest structure score are labelled until the cell's share is reached. With `evidence_amount_rounding: nearest` (default) the MetaSpot that crosses the share is
+labelled only when its midpoint lies within it (`over` always labels it, which labels cells with few, large MetaSpots
+more on average). `evidence_amount_protect_q` (default `null`) keeps `q`-layer MetaSpots with `q` at most this value
+labelled whatever the cell's share; it breaks the ranking of amounts between cells of one type and stays off. The amount
+is therefore comparable between cells as a ranking, and it no longer falls for cells that the structure fills (where
+the within-cell contrast vanishes) as long as the structure's RNA in those cells comes from reference genes; cells
+whose RNA lies mostly outside the reference (hepatocytes, plasma cells) are underestimated, which the
+`reference_coverage` column of the cell table shows. The values are relative, not the fraction of RNA at the
+structure. Cells with fewer cytoplasmic transcripts keep the `q`-threshold layer, and `spatial` uses that layer for all
+cells (a structure filling a cell then reads low). With `evidence_amount_nuclear: true` (default) nuclear structures
+(nuclear speckle, lamina, nucleolus) take their amount the same way from the cell's nuclear RNA; this removes the
+dependence of the nuclear amounts on RNA depth, at the cost of slightly less precise nuclear speckle placement
+(held-out marker enrichment 2–8% lower). `false` keeps the `q`-threshold layers in the nucleus. `evidence_table_file` (path, default the bundled table) replaces the table; it needs
+the columns `gene`, `structure`, `study` and `percentile`. `reference_exclude_genes_file` also applies to it.
+The rule also writes one boolean label layer per structure, `subcellular_label__<structure>`: the MetaSpots of the
+structure's side set as above, without precedence, so layers can overlap. `subcellular_annotation` keeps one label per
+MetaSpot (in the cytoplasm, the lowest `q` among the layers holding it); a structure's amount from its
+own layer includes RNA that the single label gives to the other structure.
 
 ### Structure axes
 Reference markers only name a direction: the mean vector of a structure's markers minus the mean vector of all genes,
 in GE (per scale, whitened by the null) and in the LENS decoder. A MetaSpot's score is its representation on that
 direction, averaged over about `evidence_axis_smooth_transcripts` (50) transcripts of neighbouring MetaSpots of its cell
-side. For the `axis` rule, gene identities are shuffled within cell sides and the score is recomputed; a structure takes the MetaSpots above
+side. Gene identities are shuffled within cell sides and the score is recomputed; a structure takes the MetaSpots above
 the lowest score where the null's share above it is at most `evidence_axis_q` (0.2) times the real share. A structure
 that never reaches this gets no MetaSpot. `evidence_axis_source` (`auto|ge|lens|ge+lens`; `auto` = ge+lens when LENS
 ran) picks the read-out.
@@ -171,29 +218,67 @@ ran) picks the read-out.
 Label columns: `subcellular_annotation` (final label), `subcellular_annotation_support` (`segmentation`, `validated`,
 `unvalidated`), [validated and exploratory views](outputs.md#which-labels-have-support), `subcellular_annotation_placed` (each structure's best MetaSpot per
 cell, display only), `subcellular_score__*` and `subcellular_q__*` (estimated false-label share at that score).
+With `lens_count`, `subcellular_evidence__<structure>` is each MetaSpot's LENS evidence divided by the structure's amount
+threshold (>= 1: counted toward the amount; NaN on the other side and for structures that did not pass the gate). It is
+the confidence of the labels and lets the amount be re-counted at another threshold; it is not a separate amount.
 
-### Structure-axis validation
+### Held-out validation (reported, does not change labels)
 Every marker gene is held out once (`evidence_validation_folds`, 5): it is then neither a neighbour in the MetaSpot
 vectors nor part of a marker direction, and its enrichment in the labelled MetaSpots is compared with other genes
 (`evidence_bootstrap` 2000 resamples, `evidence_axis_validation_cells` 3000 cells, genes with at least
 `evidence_min_gene_transcripts` 50 transcripts). `evidence_max_cells` (10,000) bounds the cells used to set thresholds;
 scores and labels cover every cell. `evidence_marker_margin` (0.2) is the lead a reference gene needs over its second
-structure to count as a marker. `evidence_min_resolution` (0.3): if the split-half Spearman correlation of gene nuclear
-preference is below it, only Nucleus/Cytosol is reported. `evidence_seed` (0).
+structure to count as a marker. `evidence_min_resolution` (0.7): if the symmetric cross-half within-cell nucleus vs
+cytoplasm classification accuracy is below this threshold (0.5 = chance), only Nucleus/Cytosol is reported. The report gives `resolution.status`: `pass`, `fail`, or
+`indeterminate` when fewer than 30 genes have enough transcripts; then structures are labelled without this check and a
+warning is logged. `evidence_seed` (0).
 
 ### Reference
-Without `--gold-data`, the reference is the bundled APEX-seq atlas (Fazal et al. 2019) merged with RNALocate v3, plus
-`src/extra_reference_markers.tsv`:
+Without `--gold-data`, the reference is the bundled APEX-seq atlas (Fazal et al. 2019,
+[10.1016/j.cell.2019.05.027](https://doi.org/10.1016/j.cell.2019.05.027)) merged with RNALocate v3 (Wu et al. 2025,
+[10.1093/nar/gkae872](https://doi.org/10.1093/nar/gkae872)), plus `src/extra_reference_markers.tsv`:
 
 | Structure | Source | Genes |
 |---|---|---|
-| ER | CAP-seq ER-membrane RNAs (Wang et al. 2019, Nat Chem Biol 15:1110) | 329 |
-| OMM | LoRNA mitochondrion fraction (Villanueva et al. 2024, Nat Methods 21:60) | 236 |
-| Nuclear Speckle | APEX-seq of SRSF1/SRSF7/RNPS1 (Barutcu et al. 2022, Mol Cell 82:1035) | 289 |
+| ER | CAP-seq ER-membrane RNAs (Wang et al. 2019, [10.1038/s41589-019-0368-5](https://doi.org/10.1038/s41589-019-0368-5)), added to the APEX-seq ER genes | 329 |
+| Mitochondria | mRNAs found at the outer mitochondrial membrane by at least two of APEX-seq (Fazal et al. 2019), CAP-seq (Wang et al. 2019), LOCL-TL (Luo et al. 2025, [10.1016/j.cell.2025.08.002](https://doi.org/10.1016/j.cell.2025.08.002)) and SYNJ2BP RIP-seq (Qin et al. 2021, [10.1038/s41467-021-25259-2](https://doi.org/10.1038/s41467-021-25259-2)), without a signal peptide | 248 |
+| Lamina | TSS in a constitutive LMNB1-associated domain (4DN pA-DamID, 80 kb; HCT116, K562, HAP-1) | 2602 |
+| Nuclear Speckle | top 10% of SON TSA-seq at the TSS in each of HCT116, U2OS, RPE-hTERT and WTC-11 (4DN) | 980 |
+| Nucleolus | top 10% of nucleolar-protein TSA-seq (NIFK, POLR1E, DDX18, NCL) at the TSS in each of H1, HCT116, HFFc6 and WTC-11 (4DN) | 276 |
 
-When the data measure at least four mitochondrially encoded RNAs (`MT-*`), they replace the OMM markers. A structure
-with no marker gene in the panel is not labelled and is listed under `structures_without_markers`.
+For Mitochondria, Lamina and Nucleolus these lists are the only source. Nuclear Pore has no markers. When the data measure at
+least four mitochondrially encoded RNAs (`MT-*`), these are added to the Mitochondria markers; transcript positions do not
+separate the outer membrane from the inside. A structure with no marker gene in the panel is not labelled and is listed under
+`structures_without_markers`.
 `reference_exclude_genes_file` (path) removes listed genes from the reference, e.g. to keep them for an independent check.
+
+**Gene names.** All bundled references use current HGNC symbols (HGNC complete set 2026-11-27); the evidence table and the
+extra markers keep the published name in `source_gene`. Panels that name a gene by a previous symbol or an alias (NCL for
+NUCLEOLIN, TMEM173 for STING1) are matched through `src/hgnc_symbol_map.tsv` (`cellscoper/gene_symbols.py`): a panel name
+counts as a reference gene when exactly one of the symbols it can stand for is not itself on the panel. Names of several
+genes that the panel does not resolve match nothing. Mitochondrially encoded genes are matched only by their `MT-` names, so
+CosMx COX1 and COX2 (MT-CO1, MT-CO2) stay out of the reference. Antisense, intronic and divergent transcripts are never read
+as their host gene. `scripts/update_reference_symbols.py` updates the files to a newer HGNC release.
+`reference_exclude_genes_file` removes a gene under either name.
+
+**RNA localization evidence table** (`src/rna_localization_evidence.tsv`, used by `evidence_label_rule: evidence_table`).
+One row per gene, structure, study and assay with the gene's enrichment percentile within the assay; 20 studies,
+12,117 genes. A gene can support several structures. The table is built from the experiments alone, independently of
+any dataset to be annotated.
+
+| Structure | Studies (assay) |
+|---|---|
+| ER | Fazal 2019 (APEX-seq), Kaewsapsak 2017 (APEX-RIP), Li 2022 (MERR APEX-seq), Xia 2019 (MERFISH), Wang 2019 (CAP-seq), Hou 2026 (PhotoPL), Luo 2025 (LOCL-TL ribosome profiling), Horste 2023 (rough ER sorting) |
+| Mitochondria (outer membrane, matrix, whole mitochondrion) | Fazal 2019 (APEX-seq), Sharma 2026 (APEX-seq), Wang 2019 (CAP-seq), Villanueva 2024 (sLoRNA), Hou 2026 (PhotoPL), Kaewsapsak 2017 (APEX-RIP, matrix), CAT-seq 2025, Luo 2025 (LOCL-TL ribosome profiling), Qin 2021 (SYNJ2BP RIP-seq) |
+| Nuclear Speckle | Barutcu 2022 (APEX2-seq), Khyzha 2025 (RT&Tag), McIntyre 2025 (SON APEX-seq), Wu 2024 (ARTR-seq) |
+| Lamina | Fazal 2019 (APEX-seq), Barutcu 2022 (APEX2-seq), Li 2022 (APEX-seq), Tran 2021 (APEX-RIP), Knutson 2025 (μMap-seq) |
+| Nucleolus | Fazal 2019 (APEX-seq), Engel 2022 (Halo-seq), Knutson 2025 (μMap-seq), Barutcu 2022 (APEX2-seq), Ahola 2026 (Halo-seq, HeLa) |
+| Nuclear Pore | Fazal 2019 (APEX-seq) |
+
+All studies measure where RNA molecules are, except two indirect ones: LOCL-TL measures where mRNAs are translated
+(ribosome-bound mRNA at the ER or outer mitochondrial membrane), and SYNJ2BP RIP-seq the RNAs bound by an outer-membrane
+protein. Imaging platforms detect every copy of a transcript, translated or not, so these two cover a subset of the
+localized RNA. Most experiments were done in HEK293T cells, with some in HeLa, U-2 OS and K562.
 A user-supplied `--gold-data` table is used as given.
 
 ## Cell x structure table
@@ -205,7 +290,14 @@ cell side and structure label (and MetaDomain) with
   weighted by each gene's non-negative loading on the structure's GE direction (MetaDomains: the positive part of their
   decoder profile), over the expectation with gene names shuffled in the cell side. The ratio has no depth bias in
   expectation but is noisy per cell; compare groups with `pooled_concentration` (sum `pair_obs` / sum `pair_exp`). It
-  measures arrangement: a structure that fills the cell has a large share and a ratio near 1.
+  measures arrangement: a structure that fills the cell has a large share and a ratio near 1;
+- `layer_metaspot_share`, `layer_transcript_share`: the same shares for the structure's label layer
+  `subcellular_label__<structure>` (`evidence_table` rule; NaN otherwise).
+
+The same switch writes `gene_structure_composition.parquet` (`gene_structure_composition`): per gene, side
+(`in_nucleus`) and final label, `n_transcripts` and `fraction` of the gene's transcripts on that side carrying the
+label. Call `gene_structure_composition(final_data, groups=...)` with a cell_id -> group series (cell type, condition)
+to compare where a gene's RNA sits between groups.
 
 ## runtime (parallelism)
 - `n_jobs` (int): worker count for parallel sections (`CELLSCOPER_N_JOBS` overrides).

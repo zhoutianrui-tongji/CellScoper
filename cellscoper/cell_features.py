@@ -3,7 +3,7 @@ MetaDomains, and a depth-unbiased pair co-localisation statistic weighted by gen
 representations (see the block comment below)."""
 from __future__ import annotations
 
-from typing import Dict, Mapping, Optional, Sequence, Tuple
+from typing import Dict, Iterable, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -20,7 +20,8 @@ import pandas as pd
 # ---------------------------------------------------------------------------------------------------------------------
 
 _SIDE_KEYS = ["cell_id", "in_nucleus"]
-STRUCTURE_SIDE = {"ER": False, "OMM": False, "Nuclear Speckle": True, "Nucleolus": True, "Lamina": True}
+LAYER_PREFIX = "subcellular_label__"  # per-structure label layers of the evidence_table rule
+STRUCTURE_SIDE = {"ER": False, "Mitochondria": False, "Nuclear Speckle": True, "Nucleolus": True, "Lamina": True}
 
 
 def ge_structure_weights(ge_vectors: np.ndarray, ge_genes: Sequence[str], marker_sets: Mapping[str, Sequence[str]],
@@ -169,10 +170,14 @@ def pair_concentration(points: pd.DataFrame, gene_weights: pd.DataFrame, radius:
 def structure_feature_table(points: pd.DataFrame, *, structure_weights: pd.DataFrame, radius: float,
                             label_col: str = "subcellular_annotation", domain_col: Optional[str] = None,
                             domain_weights: Optional[pd.DataFrame] = None, metaspot_col: str = "metaspot",
-                            min_transcripts: int = 20, n_jobs: int = 1) -> pd.DataFrame:
+                            min_transcripts: int = 20, n_jobs: int = 1, covered_genes: Optional[Iterable[str]] = None) -> pd.DataFrame:
     """Cell x structure table (long format): one row per cell side and feature, ``kind`` = structure (labels of
     ``label_col``, on the structure's own side) or metadomain (``domain_col`` ids >= 0 named MD<id>, on both sides).
-    Columns: n_transcripts, n_metaspots, metaspot_share, transcript_share, pairs, pair_obs, pair_exp, concentration."""
+    Columns: n_transcripts, n_metaspots, metaspot_share, transcript_share, layer_metaspot_share, layer_transcript_share
+    (shares of the structure's own label layer ``subcellular_label__<structure>`` when present, else NaN; layers of
+    different structures may overlap), pairs, pair_obs, pair_exp, concentration, reference_coverage (share of the cell side's
+    transcripts from ``covered_genes``, the genes of the localization reference; NaN without them). A cell side whose RNA
+    is mostly outside the reference (e.g. hepatocytes, plasma cells) has its structure amounts underestimated."""
     structs = [s for s in structure_weights.columns]
     side_of: Dict[str, Optional[bool]] = {s: STRUCTURE_SIDE.get(s) for s in structs}
     shares = [label_shares(points, label_col, structs, metaspot_col=metaspot_col, side_of=side_of).assign(kind="structure")]
@@ -189,8 +194,32 @@ def structure_feature_table(points: pd.DataFrame, *, structure_weights: pd.DataF
     pairs = pair_concentration(points, all_w, radius, side_of=side_of, min_transcripts=min_transcripts, n_jobs=n_jobs)
     table = pd.concat(shares, ignore_index=True)
     table = table.merge(pairs.drop(columns=["n_transcripts"]), on=["cell_id", "in_nucleus", "feature"], how="left")
+    # 每个结构独立的标签层（evidence_table 规则输出 subcellular_label__*，层间可重叠）：结构的量按本层计
+    layers = [s for s in structs if f"{LAYER_PREFIX}{s}" in points.columns]
+    if layers:
+        layer_shares = pd.concat([
+            label_shares(points, label_col, [s], metaspot_col=metaspot_col, side_of=side_of,
+                         labels=np.where(points[f"{LAYER_PREFIX}{s}"].to_numpy(bool), s, ""))
+            for s in layers], ignore_index=True)
+        layer_shares = layer_shares.rename(columns={"metaspot_share": "layer_metaspot_share",
+                                                    "transcript_share": "layer_transcript_share"})
+        table = table.merge(layer_shares[["cell_id", "in_nucleus", "feature", "layer_metaspot_share", "layer_transcript_share"]],
+                            on=["cell_id", "in_nucleus", "feature"], how="left")
+    else:
+        table["layer_metaspot_share"] = np.nan
+        table["layer_transcript_share"] = np.nan
+    if covered_genes is not None:  # 质控：细胞侧 RNA 中参考覆盖基因的占比
+        codes, uniques = pd.factorize(points["feature_name"])
+        hit = pd.Index(uniques).astype(str).str.upper().isin({str(g).upper() for g in covered_genes})
+        flag = np.append(np.where(hit, "covered", ""), "")[codes]  # 缺失基因名编号 -1，取末尾的空标签
+        cov = label_shares(points, label_col, ["covered"], metaspot_col=metaspot_col, labels=flag)
+        table = table.merge(cov[["cell_id", "in_nucleus", "transcript_share"]].rename(columns={"transcript_share": "reference_coverage"}),
+                            on=["cell_id", "in_nucleus"], how="left")
+    else:
+        table["reference_coverage"] = np.nan
     return table[["cell_id", "in_nucleus", "kind", "feature", "n_transcripts", "n_metaspots", "metaspot_share",
-                  "transcript_share", "pairs", "pair_obs", "pair_exp", "concentration"]]
+                  "transcript_share", "layer_metaspot_share", "layer_transcript_share", "pairs", "pair_obs", "pair_exp",
+                  "concentration", "reference_coverage"]]
 
 
 def pooled_concentration(table: pd.DataFrame, groups: pd.Series, *, min_cells: int = 20) -> pd.DataFrame:
@@ -205,5 +234,35 @@ def pooled_concentration(table: pd.DataFrame, groups: pd.Series, *, min_cells: i
     return g[g.cells >= min_cells].reset_index(drop=True)
 
 
-__all__ = ["STRUCTURE_SIDE", "ge_structure_weights", "label_shares", "metadomain_gene_weights", "pair_concentration",
-            "pooled_concentration", "structure_feature_table"]
+def gene_structure_composition(points: pd.DataFrame, label_col: str = "subcellular_annotation", *,
+                               groups: Optional[pd.Series] = None) -> pd.DataFrame:
+    """Per gene, side (``in_nucleus``) and label: transcript count and ``fraction`` = share of the gene's transcripts on
+    that side carrying the label (fractions of one gene and side sum to 1). ``groups`` (cell_id -> group, e.g. cell type or
+    condition) adds a ``group`` column and computes the table within each group; cells without a group are dropped.
+    Only combinations that occur are listed."""
+    # 整数编号 + bincount 计数，几亿行时不做字符串分组
+    gene_codes, gene_text = _codes_as_text(points["feature_name"])
+    label_codes, label_text = _codes_as_text(points[label_col])
+    side = points["in_nucleus"].astype(bool).to_numpy()
+    if groups is not None:
+        cell_codes, cell_text = _cell_codes(points)
+        group_codes, group_text = _codes_as_text(pd.Series(cell_text).map(groups.astype(str).to_dict()))
+        row_group = group_codes[cell_codes]
+    else:
+        row_group, group_text = np.zeros(len(points), np.int64), np.asarray([""], dtype=object)
+    keep = (gene_codes >= 0) & (label_codes >= 0) & (row_group >= 0)
+    n_genes, n_labels = len(gene_text), len(label_text)
+    key = ((row_group[keep].astype(np.int64) * n_genes + gene_codes[keep]) * 2 + side[keep]) * n_labels + label_codes[keep]
+    counts = np.bincount(key, minlength=len(group_text) * n_genes * 2 * n_labels)
+    present = np.flatnonzero(counts)
+    label_idx, rest = present % n_labels, present // n_labels
+    side_idx, rest = rest % 2, rest // 2
+    gene_idx, group_idx = rest % n_genes, rest // n_genes
+    out = pd.DataFrame({"group": group_text[group_idx], "feature_name": gene_text[gene_idx], "in_nucleus": side_idx == 1,
+                        "label": label_text[label_idx], "n_transcripts": counts[present]})
+    out["fraction"] = out.n_transcripts / out.groupby(["group", "feature_name", "in_nucleus"]).n_transcripts.transform("sum")
+    return out if groups is not None else out.drop(columns="group")
+
+
+__all__ = ["STRUCTURE_SIDE", "gene_structure_composition", "ge_structure_weights", "label_shares",
+           "metadomain_gene_weights", "pair_concentration", "pooled_concentration", "structure_feature_table"]

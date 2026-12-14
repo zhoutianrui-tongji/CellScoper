@@ -10,6 +10,9 @@ import pandas as pd
 from .runtime import _preferred_n_jobs, _progress_iter
 
 
+WINSOR_COLUMNS = ("d_cell", "d_nuc", "r_signed", "d_cell_norm", "d_nuc_norm")
+
+
 def _stretch_signed_geometry(values: np.ndarray, cell_size: int) -> np.ndarray:
     """Robustly scale signed geometry while keeping the nuclear boundary at zero."""
     x = np.asarray(values, dtype=np.float32).copy()
@@ -436,5 +439,6 @@ def build_point_geometry_v2(
     df['r_signed'] = stretched
     df.drop(columns=['_rs_tmp', '_nuc_r', '_cell_size'], errors='ignore', inplace=True)
 
-    _winsorize_inplace(df, ['d_cell', 'd_nuc', 'r_signed', 'd_cell_norm', 'd_nuc_norm'], winsor_perc)
+    if winsor_perc is not None:  # None：分批运行时由调用方用全部转录本的分位数统一截尾
+        _winsorize_inplace(df, list(WINSOR_COLUMNS), winsor_perc)
     return df

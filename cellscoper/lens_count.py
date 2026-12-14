@@ -9,9 +9,15 @@ records which genes sit together inside cells, not which genes cells of one type
    expression decile; the structure is labelled only if z = (AUROC - null mean) / null SD >= GATE_Z. Genes shuffled within
    cells give z near 0.
 2. Amount. Gene weight = W projected on the marker direction, divided by the WEIGHT_CAP_QUANTILE quantile of the markers'
-   values and clipped to [0, 1]. A MetaSpot's evidence = mean weight of its transcripts, not centred per cell. One Otsu
+   values and clipped to [0, 1]. A MetaSpot's evidence = mean weight of its transcripts, not centred per cell. One
    threshold per structure over all MetaSpots of its side; above it the MetaSpot counts for the structure (several: the
    largest evidence / threshold). The counted transcripts of a cell side give that structure's quota in the cell.
+   Threshold rule (``amount_threshold``): ``otsu`` = Otsu threshold of the evidence; the share
+   above it is relative (random gene sets can reach similar shares). ``random`` = the
+   AMOUNT_NULL_QUANTILE quantile of the evidence that AMOUNT_NULL_SETS expression-matched random gene sets give on the
+   same MetaSpots, so the amount is what exceeds random genes. ``permuted`` = the same quantile of the evidence when the
+   structure's own gene weights are shuffled among genes of the same expression decile (AMOUNT_NULL_SETS times): the
+   weight distribution is unchanged and only which genes carry the weights is random.
 3. Place. Within each cell side, MetaSpots are ranked by the mean of two percentile ranks, the evidence and the structure-axis
    score (annotation scores; evidence only when a structure has none), and each structure takes MetaSpots from the top until
    its quota is filled; a MetaSpot goes to the structure for which it lies earliest in its quota.
@@ -31,6 +37,9 @@ GATE_EXPRESSION_BINS = 10
 WEIGHT_CAP_QUANTILE = 0.95
 OTSU_BINS = 256  # as skimage.filters.threshold_otsu
 MAX_PLACEMENT_PASSES = 5
+AMOUNT_THRESHOLDS = ("otsu", "random", "permuted")
+AMOUNT_NULL_SETS = 10
+AMOUNT_NULL_QUANTILE = 0.95
 
 
 def _auroc(pos: np.ndarray, neg: np.ndarray) -> float:
@@ -60,6 +69,26 @@ def _heldout_auroc(loadings: np.ndarray, members: np.ndarray, background: np.nda
     return float(np.mean(aucs)) if aucs else float("nan")
 
 
+def _expression_pools(marker_idx: np.ndarray, non_reference: np.ndarray, gene_totals: np.ndarray):
+    """Non-reference genes per expression decile and how many markers fall in each decile."""
+    decile = np.asarray(pd.qcut(np.log1p(np.asarray(gene_totals, float)), GATE_EXPRESSION_BINS, labels=False, duplicates="drop"))
+    return [(np.flatnonzero(non_reference & (decile == d)), int((decile[marker_idx] == d).sum())) for d in np.unique(decile)]
+
+
+def _draw_matched(pools, rng: np.random.Generator) -> np.ndarray:
+    """One random gene set with the markers' count per expression decile."""
+    return np.concatenate([rng.choice(pool, min(len(pool), need), replace=False) for pool, need in pools])
+
+
+def _permute_within_deciles(w: np.ndarray, decile: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Gene weights shuffled among genes of the same expression decile."""
+    out = w.copy()
+    for d in np.unique(decile):
+        idx = np.flatnonzero(decile == d)
+        out[idx] = w[rng.permutation(idx)]
+    return out
+
+
 def structure_gate(loadings: np.ndarray, marker_idx: np.ndarray, non_reference: np.ndarray, gene_totals: np.ndarray,
                    *, seed: int = 0, n_null: int = GATE_NULL_SETS, folds: int = GATE_FOLDS) -> Dict[str, Any]:
     """Held-out marker AUROC on W against expression-matched random gene sets (see module docstring).
@@ -72,14 +101,10 @@ def structure_gate(loadings: np.ndarray, marker_idx: np.ndarray, non_reference: 
         return out
     rng = np.random.default_rng(seed)
     real = _heldout_auroc(loadings, np.asarray(marker_idx), non_reference, rng, folds)
-    decile = pd.qcut(np.log1p(np.asarray(gene_totals, float)), GATE_EXPRESSION_BINS, labels=False, duplicates="drop")
-    decile = np.asarray(decile)
-    pools = {d: np.flatnonzero(non_reference & (decile == d)) for d in np.unique(decile)}
-    need = {d: int((decile[marker_idx] == d).sum()) for d in pools}
+    pools = _expression_pools(marker_idx, non_reference, gene_totals)
     null = []
     for _ in range(n_null):
-        pick = np.concatenate([rng.choice(pools[d], min(len(pools[d]), need[d]), replace=False) for d in pools])
-        null.append(_heldout_auroc(loadings, pick, non_reference, rng, folds))
+        null.append(_heldout_auroc(loadings, _draw_matched(pools, rng), non_reference, rng, folds))
     null = np.asarray(null, float)
     z = (real - null.mean()) / max(float(null.std()), 1e-6)
     out.update(auroc=real, null_mean=float(null.mean()), null_sd=float(null.std()), z=float(z), **{"pass": bool(np.isfinite(z) and z >= GATE_Z)})
@@ -171,12 +196,17 @@ def annotate_lens_count(
     broad_label: Mapping[bool, str],
     *,
     seed: int = 0,
-) -> Tuple[np.ndarray, Dict[str, Any]]:
-    """Per-MetaSpot labels by the LENS counting rule and a JSON-serializable report.
+    amount_threshold: str = "otsu",
+) -> Tuple[np.ndarray, Dict[str, Any], Dict[str, np.ndarray]]:
+    """Per-MetaSpot labels by the LENS counting rule, a JSON-serializable report and, per passed structure, each MetaSpot's
+    evidence divided by the structure's threshold (>= 1: counts toward the amount; NaN on the other side).
 
     ``genes`` (upper case), ``inside`` and ``spot_codes`` are per transcript; ``spot_cell`` / ``spot_nuclear`` per MetaSpot
     (codes 0..n_spots-1); ``structures`` maps side (True = nucleus) to its structure names; ``lens`` holds gene_names,
-    gene_loadings and background; ``axis_scores[s]`` per MetaSpot (may be all NaN)."""
+    gene_loadings and background; ``axis_scores[s]`` per MetaSpot (may be all NaN); ``amount_threshold`` one of
+    AMOUNT_THRESHOLDS (module docstring, step 2)."""
+    if amount_threshold not in AMOUNT_THRESHOLDS:
+        raise ValueError(f"amount_threshold must be one of {AMOUNT_THRESHOLDS}, got {amount_threshold!r}")
     raw = lens.get("background", "learned")  # a numpy scalar after an h5ad round trip
     background = str(raw.item() if isinstance(raw, np.ndarray) else raw)
     if background != "own":
@@ -192,8 +222,19 @@ def annotate_lens_count(
     non_reference = ~vocab.isin(list(all_markers))
     transcript_vocab = vocab.get_indexer(gene_names)[gene_codes]  # -1 = gene not in the LENS vocabulary (weight 0)
 
-    report: Dict[str, Any] = {"background": background, "gate_z": GATE_Z, "structures": {}}
+    null_rng = np.random.default_rng([seed, 1])
+    decile = np.asarray(pd.qcut(np.log1p(totals), GATE_EXPRESSION_BINS, labels=False, duplicates="drop"))
+
+    def spot_evidence(w: np.ndarray) -> np.ndarray:
+        """Mean gene weight of each MetaSpot's transcripts on the current side ``on_side`` (0 for MetaSpots without any)."""
+        tw = np.where(transcript_vocab >= 0, w[np.maximum(transcript_vocab, 0)], 0.0)
+        num = np.bincount(spot_codes[on_side], weights=tw[on_side], minlength=n_spots)
+        den = np.bincount(spot_codes[on_side], minlength=n_spots)
+        return np.where(den > 0, num / np.maximum(den, 1), 0.0)
+
+    report: Dict[str, Any] = {"background": background, "gate_z": GATE_Z, "amount_threshold": amount_threshold, "structures": {}}
     labels = np.where(spot_nuclear, broad_label[True], broad_label[False]).astype(object)
+    relative_evidence: Dict[str, np.ndarray] = {}
     for side, names in structures.items():
         side_spots = np.flatnonzero(spot_nuclear == side)
         if not len(side_spots):
@@ -206,17 +247,26 @@ def annotate_lens_count(
             report["structures"][name] = entry
             if not entry["pass"]:
                 continue
-            w = gene_weights(loadings, marker_idx)
-            tw = np.where(transcript_vocab >= 0, w[np.maximum(transcript_vocab, 0)], 0.0)
-            num = np.bincount(spot_codes[on_side], weights=tw[on_side], minlength=n_spots)
-            den = np.bincount(spot_codes[on_side], minlength=n_spots)
-            ev = np.where(den > 0, num / np.maximum(den, 1), 0.0)
-            tau = otsu_threshold(ev[side_spots])
+            ev = spot_evidence(gene_weights(loadings, marker_idx))
+            if amount_threshold == "otsu":
+                tau = otsu_threshold(ev[side_spots])
+            elif amount_threshold == "random":  # 随机基因集在同一批 MetaSpot 上的证据分布的高分位：量 = 超出随机基因的部分
+                pools = _expression_pools(marker_idx, non_reference, totals)
+                null_ev = [spot_evidence(gene_weights(loadings, _draw_matched(pools, null_rng)))[side_spots]
+                           for _ in range(AMOUNT_NULL_SETS)]
+                tau = float(np.quantile(np.concatenate(null_ev), AMOUNT_NULL_QUANTILE))
+            else:  # 同一组权重在同表达十分位的基因间打乱：权重分布不变，只破坏“哪些基因带权重”
+                w = gene_weights(loadings, marker_idx)
+                null_ev = [spot_evidence(_permute_within_deciles(w, decile, null_rng))[side_spots] for _ in range(AMOUNT_NULL_SETS)]
+                tau = float(np.quantile(np.concatenate(null_ev), AMOUNT_NULL_QUANTILE))
             entry["threshold"] = tau
+            entry["threshold_rule"] = amount_threshold
             if not np.isfinite(tau) or tau <= 0:
                 entry["pass"] = False
                 continue
             evidence[name] = ev
+            relative_evidence[name] = np.full(n_spots, np.nan)
+            relative_evidence[name][side_spots] = ev[side_spots] / tau
             passed.append(name)
         if not passed:
             continue
@@ -241,4 +291,4 @@ def annotate_lens_count(
             report["structures"][s]["counted_share"] = float(quota[s].sum() / max(side_total, 1))
             report["structures"][s]["label_share"] = float(size[placed == k].sum() / max(side_total, 1))
     report["supported_structures"] = [s for s, e in report["structures"].items() if e.get("pass")]
-    return labels, report
+    return labels, report, relative_evidence

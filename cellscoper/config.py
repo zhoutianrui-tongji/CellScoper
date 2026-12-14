@@ -96,7 +96,7 @@ def load_params_yaml(path: Optional[str] = None) -> Dict[str, Any]:
 # Only names that appear in `pipeline.stage_order` are relevant here.
 _BUILD_STAGE_KEYS: Tuple[str, ...] = (
     # Scale-aware execution
-    'execution.profile','execution.exact_max_metaspots','execution.sampled_max_metaspots','execution.partition_rows',
+    'execution.profile','execution.exact_max_metaspots','execution.sampled_max_metaspots','execution.partition_rows','execution.sharded_min_transcripts','execution.shard_max_transcripts',
     # Module 1
     'module1.include_directional','module1.use_input_nucleus_flags','module1.winsor_perc_low','module1.winsor_perc_high','module1.boundary_distance','module1.remove_foreign_transcripts','module1.foreign_max_relative_expression',
     # Module 2
@@ -115,7 +115,7 @@ STAGE_PARAM_MAP: Dict[str, Tuple[str, ...]] = {
         'io.final_keep_columns',
     ),
     'annotate': (
-        'annotation.enable','annotation.method','annotation.evidence_axis_source','annotation.evidence_axis_q','annotation.evidence_axis_validation_cells','annotation.evidence_axis_smooth_transcripts','annotation.evidence_axis_radial_bands','annotation.evidence_label_rule','annotation.evidence_validation_folds','annotation.evidence_max_cells','annotation.evidence_min_gene_transcripts','annotation.evidence_marker_margin','annotation.evidence_min_resolution','annotation.evidence_bootstrap','annotation.evidence_seed','annotation.reference_exclude_genes_file','annotation.apex_omm_specificity_filter','annotation.apex_omm_min_log2fc','annotation.apex_omm_min_delta','annotation.rnalocate_species','annotation.rnalocate_augment_er',
+        'annotation.enable','annotation.method','annotation.evidence_axis_source','annotation.evidence_axis_q','annotation.evidence_axis_validation_cells','annotation.evidence_axis_smooth_transcripts','annotation.evidence_axis_radial_bands','annotation.evidence_label_rule','annotation.evidence_amount_threshold','annotation.evidence_table_file','annotation.evidence_axis_specific_cytoplasm','annotation.evidence_layer_amount','annotation.evidence_amount_top_genes','annotation.evidence_amount_nuclear','annotation.evidence_amount_signal','annotation.evidence_amount_shrink','annotation.evidence_amount_rounding','annotation.evidence_amount_protect_q','annotation.evidence_validation_folds','annotation.evidence_max_cells','annotation.evidence_min_gene_transcripts','annotation.evidence_marker_margin','annotation.evidence_min_resolution','annotation.evidence_bootstrap','annotation.evidence_seed','annotation.reference_exclude_genes_file','annotation.apex_omm_specificity_filter','annotation.apex_omm_min_log2fc','annotation.apex_omm_min_delta','annotation.rnalocate_species','annotation.rnalocate_augment_er',
     ),
     'write_outputs': (
         'io.final_format','io.h5ad_compression','io.write_csv_copy','io.write_diagnostic_tables',

@@ -1,7 +1,6 @@
 from .runtime import _coerce_pos_int, _joblib_backend, _MAX_SAFE_BLAS_THREADS, _preferred_n_jobs, _replace_frame_columns, _replace_obs_columns
 from typing import Any, Callable, cast, Dict, List, Literal, Mapping, Optional, Tuple, Union
 import functools
-import json
 import logging as _logging
 import os
 import anndata as ad
@@ -170,6 +169,8 @@ def _save_lens_training(lens_uns, out_dir: str) -> None:
         "heldout_gain_nats": gain,
         "elapsed_s": np.asarray(lens_uns["seconds_history"], float),
     })
+    if "train_gain_history" in lens_uns:
+        table["train_gain_nats"] = np.asarray(lens_uns["train_gain_history"], float)
     table["best"] = table["epoch"] == int(lens_uns.get("best_epoch", 0))
     try:
         _atomic_dataframe_write(table, os.path.join(_intermediate_dir(out_dir), "module5_lens_training.csv"),
@@ -183,6 +184,41 @@ def _save_lens_training(lens_uns, out_dir: str) -> None:
         plot_lens_training(out_dir, table, int(lens_uns.get("best_epoch", 0)))
     except Exception as exc:
         _logging.getLogger("cellscoper").warning("Failed to plot LENS training curve: %s", exc)
+
+
+METASPOT_COUNT_OPTIONS = ("target_sites_per_metaspot", "min_metaspots_per_cell", "max_metaspots_per_cell")
+
+
+def module3_options(_m3: Mapping[str, Any]) -> Dict[str, Any]:
+    """Arguments of ``per_cell_clustering`` from the module3 settings (defaults match the packaged params.yaml)."""
+    _m3_target_sites_per_metaspot = int(_m3.get('target_sites_per_metaspot', 15))
+    _m3_min_metaspots_per_cell = int(_m3.get('min_metaspots_per_cell', 1))
+    _m3_max_metaspots_per_cell = (
+        int(_m3['max_metaspots_per_cell']) if isinstance(_m3.get('max_metaspots_per_cell'), (int, float)) else None
+    )
+    return dict(
+        min_segment_points=int(_m3.get('min_segment_points', 30)),
+        n_segmentation_features=int(_m3.get('n_segmentation_features', 24)),
+        small_backend_cells=int(_m3.get('small_backend_cells', 12000)),
+        sequential_cells=int(_m3.get('sequential_cells', 256)),
+        spatial_connectivity_k=int(_m3.get('spatial_connectivity_k', 8)),
+        spatial_radius_quantile=float(_m3.get('spatial_radius_quantile', 0.9)),
+        spatial_radius_factor=float(_m3.get('spatial_radius_factor', 1.5)),
+        spatial_smoothing_iterations=int(_m3.get('spatial_smoothing_iterations', 1)),
+        spatial_smoothing_min_fraction=float(_m3.get('spatial_smoothing_min_fraction', 0.6)),
+        spatial_min_component_size=(
+            int(_m3['spatial_min_component_size']) if isinstance(_m3.get('spatial_min_component_size'), (int, float)) else None
+        ),
+        spatial_compactness=float(_m3.get('spatial_compactness', 1.0)),
+        target_sites_per_metaspot=_m3_target_sites_per_metaspot,
+        min_metaspots_per_cell=_m3_min_metaspots_per_cell,
+        max_metaspots_per_cell=_m3_max_metaspots_per_cell,
+        parallel_chunk_cells=int(_m3['parallel_chunk_cells']) if isinstance(_m3.get('parallel_chunk_cells'), (int, float)) else None,
+        parallel_n_jobs=int(_m3['parallel_n_jobs']) if isinstance(_m3.get('parallel_n_jobs'), (int, float)) else None,
+        use_z_location=bool(_m3.get('use_z_location', True)),
+        segmentation_geometry=str(_m3.get('segmentation_geometry', 'legacy')),
+        segmentation_spatial_share=float(_m3.get('segmentation_spatial_share', 1.0 / 3.0)),
+    )
 
 
 # Module dependency order: M1 geometry, M2 composition, M3 MetaSpots, M4 adata1, M5 MetaDomains (+ LENS), M6 adata2.
@@ -430,34 +466,7 @@ def build_anndata(spatial_df: pd.DataFrame,
     # Module 3: per-cell MetaSpot segmentation
     # Module 3 options (defaults match the packaged params.yaml)
     _m3 = (load_params_yaml() or {}).get('module3', {}) or {}
-    _m3_target_sites_per_metaspot = int(_m3.get('target_sites_per_metaspot', 15))
-    _m3_min_metaspots_per_cell = int(_m3.get('min_metaspots_per_cell', 1))
-    _m3_max_metaspots_per_cell = (
-        int(_m3['max_metaspots_per_cell']) if isinstance(_m3.get('max_metaspots_per_cell'), (int, float)) else None
-    )
-    _m3_options = dict(
-        min_segment_points=int(_m3.get('min_segment_points', 30)),
-        n_segmentation_features=int(_m3.get('n_segmentation_features', 24)),
-        small_backend_cells=int(_m3.get('small_backend_cells', 12000)),
-        sequential_cells=int(_m3.get('sequential_cells', 256)),
-        spatial_connectivity_k=int(_m3.get('spatial_connectivity_k', 8)),
-        spatial_radius_quantile=float(_m3.get('spatial_radius_quantile', 0.9)),
-        spatial_radius_factor=float(_m3.get('spatial_radius_factor', 1.5)),
-        spatial_smoothing_iterations=int(_m3.get('spatial_smoothing_iterations', 1)),
-        spatial_smoothing_min_fraction=float(_m3.get('spatial_smoothing_min_fraction', 0.6)),
-        spatial_min_component_size=(
-            int(_m3['spatial_min_component_size']) if isinstance(_m3.get('spatial_min_component_size'), (int, float)) else None
-        ),
-        spatial_compactness=float(_m3.get('spatial_compactness', 1.0)),
-        target_sites_per_metaspot=_m3_target_sites_per_metaspot,
-        min_metaspots_per_cell=_m3_min_metaspots_per_cell,
-        max_metaspots_per_cell=_m3_max_metaspots_per_cell,
-        parallel_chunk_cells=int(_m3['parallel_chunk_cells']) if isinstance(_m3.get('parallel_chunk_cells'), (int, float)) else None,
-        parallel_n_jobs=int(_m3['parallel_n_jobs']) if isinstance(_m3.get('parallel_n_jobs'), (int, float)) else None,
-        use_z_location=bool(_m3.get('use_z_location', True)),
-        segmentation_geometry=str(_m3.get('segmentation_geometry', 'legacy')),
-        segmentation_spatial_share=float(_m3.get('segmentation_spatial_share', 1.0 / 3.0)),
-    )
+    _m3_options = module3_options(_m3)
     import time as _time
     _t_m3 = _time.perf_counter()
     _m3_recomputed = False
@@ -535,9 +544,7 @@ def build_anndata(spatial_df: pd.DataFrame,
         if segmentation_audit is None:
             segmentation_audit = _metaspot_segmentation_audit(
                 point_df,
-                target_sites_per_metaspot=_m3_target_sites_per_metaspot,
-                min_metaspots_per_cell=_m3_min_metaspots_per_cell,
-                max_metaspots_per_cell=_m3_max_metaspots_per_cell,
+                **{k: _m3_options[k] for k in METASPOT_COUNT_OPTIONS},
             )
             _save_dataframe(
                 segmentation_audit,
@@ -1223,6 +1230,23 @@ def _run_pipeline_impl(
             "state_file": os.path.join(out_dir, "pipeline_state.json"),
         }
 
+    from .sharded_pipeline import DEFAULT_MIN_TRANSCRIPTS, run_sharded
+    from .transcript_store import input_transcripts
+
+    sharded_min = int((cfg.get("execution", {}) or {}).get("sharded_min_transcripts", DEFAULT_MIN_TRANSCRIPTS))
+    n_input = input_transcripts(spatial_path)
+    if n_input is not None and n_input > sharded_min:
+        logger.info("Input has %d transcripts, above execution.sharded_min_transcripts=%d: running in shards", n_input, sharded_min)
+        method = annotation_method.lower()
+        if enable_annotation and method not in {"evidence", "none"}:
+            raise ValueError(f"Unsupported annotation method {method!r}; expected 'evidence' or 'none'")
+        return run_sharded(
+            spatial_path, cell_boundaries_path, nucleus_boundaries_path, out_dir, config=cfg, fingerprint=cur_fps["build_anndata"],
+            gold_data=gold_data, resume=bool(resume) and resume_policy != "force", annotate=enable_annotation and method != "none",
+            keep_work=save_intermediate, compression=compression, progress_callback=progress_callback)
+    if n_input is None:
+        logger.info("CSV input is read into memory as a whole; sections above %d transcripts need Parquet to run in shards", sharded_min)
+
     # Resumed runs reuse the same output directory. Remove only exact files
     # retired by the current output contract so stale visuals cannot be
     # mistaken for results from this invocation.
@@ -1734,6 +1758,11 @@ def _run_pipeline_impl(
 
     if run_annotation and bool(((load_params_yaml() or {}).get("io", {}) or {}).get("cell_structure_features", False)):
         written_outputs["cell_structure_features"] = _write_cell_structure_features(adata1, final_data, gold_data, out_dir)
+        from .cell_features import gene_structure_composition
+
+        composition_path = os.path.join(out_dir, "gene_structure_composition.parquet")
+        _atomic_dataframe_write(gene_structure_composition(final_data), composition_path, file_format="parquet")
+        written_outputs["gene_structure_composition"] = composition_path
 
     if _io_should_write_figures():
         _write_run_figures_from_outputs(out_dir, adata1, final_data, written_outputs.get("cell_structure_features"), gold_data)
@@ -1789,16 +1818,34 @@ def run_pipeline(*args, **kwargs) -> dict:
     finally:
         set_io_switches(*previous)
 
-def _reference_marker_sets(gene_names, gold_data) -> Dict[str, List[str]]:
-    """注释所用的参考 marker 集合（结构 → 基因）；测到足够线粒体编码 RNA 时 OMM 用它们，与注释一致。"""
-    from .evidence_annotation import _MIN_MITO_ENCODED, marker_sets_from_reference
+def _reference_marker_sets(gene_names, gold_data, with_covered: bool = False):
+    """注释所用的参考 marker 集合（结构 → 基因）；测到足够线粒体编码 RNA 时 Mitochondria 加上它们，与注释一致。
+    with_covered=True 时另返回参考覆盖的基因（证据表基因 + 各结构 marker，与 cell_signal 的 covered 口径相同）。"""
+    from .evidence_annotation import (CYTOPLASMIC_STRUCTURES, NUCLEAR_STRUCTURES, _excluded_genes,
+                                      add_mito_encoded_markers, marker_sets_from_reference)
+
+    from .gene_symbols import evidence_on_panel, markers_on_panel
 
     annotation_cfg = resolve_annotation_configuration(load_params_yaml() or {})
-    markers = marker_sets_from_reference(_load_reference_scores(gold_data, annotation_cfg),
-                                         float(annotation_cfg["evidence_marker_margin"]))
-    mito = sorted({g for g in pd.Index(gene_names).astype(str).str.upper() if g.startswith("MT-")})
-    if len(mito) >= _MIN_MITO_ENCODED:
-        markers["OMM"] = mito
+    panel_genes = pd.Index(gene_names).astype(str).str.upper()
+    if annotation_cfg.get("evidence_label_rule") == "evidence_table":  # 与标签同一张证据表
+        from .evidence_table import axis_marker_sets, exclusive_evidence, load_evidence_table
+
+        sides = {True: NUCLEAR_STRUCTURES, False: CYTOPLASMIC_STRUCTURES}
+        evidence = exclusive_evidence(evidence_on_panel(
+            load_evidence_table(annotation_cfg.get("evidence_table_file"), _excluded_genes(annotation_cfg)), panel_genes,
+            _excluded_genes(annotation_cfg)), sides)
+        specific = (True, False) if annotation_cfg.get("evidence_axis_specific_cytoplasm", True) else (True,)
+        markers = axis_marker_sets(evidence, sides, specific)
+        covered = set(evidence.gene)
+    else:
+        covered = set()
+        markers = markers_on_panel(marker_sets_from_reference(_load_reference_scores(gold_data, annotation_cfg),
+                                                              float(annotation_cfg["evidence_marker_margin"])),
+                                   panel_genes, _excluded_genes(annotation_cfg))
+    add_mito_encoded_markers(markers, panel_genes)
+    if with_covered:
+        return markers, covered | {g for v in markers.values() for g in v}
     return markers
 
 
@@ -1832,70 +1879,45 @@ def _write_cell_structure_features(
 ) -> Optional[str]:
     """Cell x structure table (io.cell_structure_features): label shares and pair co-localisation of every
     structure label and every MetaDomain. Written next to final_data."""
-    from .cell_features import ge_structure_weights, metadomain_gene_weights, structure_feature_table
+    from .cell_features import structure_feature_table
+
+    log = _logging.getLogger("cellscoper")
+    arguments = cell_feature_arguments(adata1, pd.unique(final_df["feature_name"]), gold_data)
+    if arguments is None:
+        return None
+    if "meta-domain" not in final_df.columns:
+        arguments.update(domain_col=None, domain_weights=None)
+    table = structure_feature_table(final_df, **arguments)
+    path = os.path.join(out_dir, "cell_structure_features.parquet")
+    _atomic_dataframe_write(table, path, file_format="parquet")
+    log.info("Cell x structure features written | rows=%d | features=%d | radius=%.3f | path=%s",
+             len(table), table["feature"].nunique(), arguments["radius"], path)
+    return path
+
+
+def cell_feature_arguments(adata1: ad.AnnData, gene_names, gold_data) -> Optional[Dict[str, Any]]:
+    """Arguments of ``structure_feature_table`` besides the transcripts; None without the spatial gene embedding."""
+    from .cell_features import ge_structure_weights, metadomain_gene_weights
 
     log = _logging.getLogger("cellscoper")
     ge = adata1.uns.get("gene_embedding")
     if not ge or "vectors" not in ge:
         log.warning("io.cell_structure_features needs the spatial gene embedding; skipped")
         return None
-    markers = _reference_marker_sets(pd.unique(final_df["feature_name"]), gold_data)
+    markers, covered = _reference_marker_sets(gene_names, gold_data, with_covered=True)
     structure_w = ge_structure_weights(np.asarray(ge["vectors"]), np.asarray(ge["genes"]).astype(str), markers)
     radius = float(np.asarray(ge["neighbour_radii"])[1])  # 基因嵌入的中间尺度，由数据定
     disc = adata1.uns.get("metadomain_discovery") or {}
     domain_w = None
-    if "meta-domain" in final_df.columns and len(np.asarray(disc.get("gene_profiles", ()))):
+    if len(np.asarray(disc.get("gene_profiles", ()))):
         domain_w = metadomain_gene_weights(np.asarray(disc["gene_profiles"]), np.asarray(disc["gene_names"]).astype(str),
                                            [f"MD{int(k)}" for k in np.asarray(disc["metadomain"])])
-    table = structure_feature_table(final_df, structure_weights=structure_w, radius=radius,
-                                    domain_col="meta-domain" if domain_w is not None else None,
-                                    domain_weights=domain_w, n_jobs=max(1, _preferred_n_jobs()))
-    path = os.path.join(out_dir, "cell_structure_features.parquet")
-    _atomic_dataframe_write(table, path, file_format="parquet")
-    log.info("Cell x structure features written | rows=%d | features=%d | radius=%.3f | path=%s",
-             len(table), table["feature"].nunique(), radius, path)
-    return path
+    return dict(structure_weights=structure_w, radius=radius, domain_col="meta-domain" if domain_w is not None else None,
+                domain_weights=domain_w, n_jobs=max(1, _preferred_n_jobs()), covered_genes=covered)
 
-def _annotate_with_evidence(
-    adata1: ad.AnnData,
-    final_df: pd.DataFrame,
-    gold_data: Optional[Union[str, pd.DataFrame]],
-    out_dir: Optional[str],
-    keep_only_final_label: bool = False,
-) -> Tuple[ad.AnnData, pd.DataFrame, Optional[pd.DataFrame]]:
-    """Run the evidence annotation and write its columns and report.
-
-    Returns (adata1, final_df, spot table). ``keep_only_final_label``: final_df gets only subcellular_annotation (what the
-    cell table needs) and the MetaSpot table is returned for ``write_annotated_transcripts``; otherwise every annotation
-    column goes on final_df and the third value is None."""
-
-    from .evidence_annotation import run_evidence_annotation
-
-    log = _logging.getLogger("cellscoper")
-    annotation_cfg = resolve_annotation_configuration(load_params_yaml() or {})
-    reference = _load_reference_scores(gold_data, annotation_cfg)
-    if GENE_EMBEDDING_REP not in adata1.obsm:  # MetaDomains came from another representation
-        adata1.obsm[GENE_EMBEDDING_REP] = _compute_gene_embedding(
-            final_df, adata1.obs_names, (load_params_yaml() or {}).get("module5", {}) or {}, adata1.uns
-        )
-    axis_inputs = {
-        "spot_names": adata1.obs_names.astype(str).to_numpy(),
-        "ge": adata1.uns.get("gene_embedding"),
-        "ge_block": adata1.obsm[GENE_EMBEDDING_REP],
-        "lens": adata1.uns.get("lens"),
-        "z": adata1.obsm[LENS_REP] if LENS_REP in adata1.obsm else None,
-        "radial": adata1.obs["d_cell_norm_mean"].to_numpy() if "d_cell_norm_mean" in adata1.obs else None,
-    }
-    table, report = run_evidence_annotation(final_df, reference, annotation_cfg, axis_inputs)
-    table = table.set_index("metaspot")
-
-    # MetaDomain summary: the most common primary label of its MetaSpots,
-    # separately on each side of the nuclear boundary.
-    first_row = ~final_df["metaspot"].duplicated().to_numpy()
-    spot_domain = pd.Series(
-        final_df["meta-domain"].to_numpy()[first_row],
-        index=final_df["metaspot"].to_numpy()[first_row],
-    ).astype(str).reindex(table.index)
+def add_domain_label(table: pd.DataFrame, spot_domain: pd.Series) -> None:
+    """``subcellular_annotation_domain``: the most common validated label of the MetaSpot's MetaDomain, separately on each
+    side of the nuclear boundary. ``table``: one row per MetaSpot; ``spot_domain``: its MetaDomain, same rows."""
     domain_key = spot_domain + "|" + table["subcellular_broad_compartment"].astype(str)
     table["subcellular_annotation_domain"] = (
         table["subcellular_annotation_validated"]
@@ -1903,29 +1925,12 @@ def _annotate_with_evidence(
         .transform(lambda labels: labels.value_counts().index[0])
     )
 
-    spot_col = final_df["metaspot"]
-    rows = table.index.get_indexer(spot_col.cat.categories)[spot_col.cat.codes.to_numpy()]
 
-    def _transcript_values(name: str, values: np.ndarray):
-        # 文字标签按整数编码展开到每条转录本，不为每行存一个对象
-        if name not in COMPACT_STRING_COLS:
-            return values[rows]
-        categorical = pd.Categorical(values)
-        return pd.Categorical.from_codes(categorical.codes[rows], categories=categorical.categories)
+def record_annotation_report(adata1: ad.AnnData, report: Mapping[str, Any], out_dir: Optional[str]) -> None:
+    """Store the annotation report in ``adata1.uns``, write it as JSON and log one line per structure."""
+    import json
 
-    final_df = _replace_frame_columns(
-        final_df,
-        {name: _transcript_values(name, table[name].to_numpy())
-         for name in (("subcellular_annotation",) if keep_only_final_label else table.columns)},
-    )
-    obs_rows = table.index.get_indexer(adata1.obs_names.astype(str))
-    if (obs_rows < 0).any():
-        raise RuntimeError(
-            "Evidence annotation: adata1 MetaSpots are missing from final_data"
-        )
-    _replace_obs_columns(
-        adata1, {name: table[name].to_numpy()[obs_rows] for name in table.columns}
-    )
+    log = _logging.getLogger("cellscoper")
 
     def _json_safe(value: Any) -> Any:
         if isinstance(value, dict):
@@ -1946,8 +1951,10 @@ def _annotate_with_evidence(
         )
     resolution = report["resolution"]
     log.info(
-        "Evidence annotation | resolution_spearman=%s | supported=%s | "
+        "Evidence annotation | resolution_accuracy=%s (contrast=%s, spearman=%s) | supported=%s | "
         "placed without held-out support=%s",
+        resolution.get("within_cell_accuracy"),
+        resolution.get("nuclear_contrast"),
         resolution.get("split_half_spearman"),
         report["supported_structures"] or "none",
         report["unsupported_structures"] or "none",
@@ -1967,4 +1974,72 @@ def _annotate_with_evidence(
             entry.get("units_called"),
             entry.get("marker_genes_used"),
         )
+
+
+def _annotate_with_evidence(
+    adata1: ad.AnnData,
+    final_df: pd.DataFrame,
+    gold_data: Optional[Union[str, pd.DataFrame]],
+    out_dir: Optional[str],
+    keep_only_final_label: bool = False,
+) -> Tuple[ad.AnnData, pd.DataFrame, Optional[pd.DataFrame]]:
+    """Run the evidence annotation and write its columns and report.
+
+    Returns (adata1, final_df, spot table). ``keep_only_final_label``: final_df gets only subcellular_annotation and the
+    label layers subcellular_label__* (what the cell table needs) and the MetaSpot table is returned for ``write_annotated_transcripts``; otherwise every annotation
+    column goes on final_df and the third value is None."""
+    from .evidence_annotation import run_evidence_annotation
+
+    annotation_cfg = resolve_annotation_configuration(load_params_yaml() or {})
+    reference = _load_reference_scores(gold_data, annotation_cfg)
+    if GENE_EMBEDDING_REP not in adata1.obsm:  # MetaDomains came from another representation
+        adata1.obsm[GENE_EMBEDDING_REP] = _compute_gene_embedding(
+            final_df, adata1.obs_names, (load_params_yaml() or {}).get("module5", {}) or {}, adata1.uns
+        )
+    axis_inputs = {
+        "spot_names": adata1.obs_names.astype(str).to_numpy(),
+        "ge": adata1.uns.get("gene_embedding"),
+        "ge_block": adata1.obsm[GENE_EMBEDDING_REP],
+        "lens": adata1.uns.get("lens"),
+        "z": adata1.obsm[LENS_REP] if LENS_REP in adata1.obsm else None,
+        "radial": adata1.obs["d_cell_norm_mean"].to_numpy() if "d_cell_norm_mean" in adata1.obs else None,
+    }
+    table, report = run_evidence_annotation(final_df, reference, annotation_cfg, axis_inputs)
+    table = table.set_index("metaspot")
+
+    first_row = ~final_df["metaspot"].duplicated().to_numpy()
+    spot_domain = pd.Series(
+        final_df["meta-domain"].to_numpy()[first_row],
+        index=final_df["metaspot"].to_numpy()[first_row],
+    ).astype(str).reindex(table.index)
+    add_domain_label(table, spot_domain)
+
+    spot_col = final_df["metaspot"]
+    rows = table.index.get_indexer(spot_col.cat.categories)[spot_col.cat.codes.to_numpy()]
+
+    def _transcript_values(name: str, values: np.ndarray):
+        # 文字标签按整数编码展开到每条转录本，不为每行存一个对象
+        if name not in COMPACT_STRING_COLS:
+            return values[rows]
+        categorical = pd.Categorical(values)
+        return pd.Categorical.from_codes(categorical.codes[rows], categories=categorical.categories)
+
+    from .cell_features import LAYER_PREFIX
+
+    cell_table_columns = ["subcellular_annotation"] + [c for c in table.columns if c.startswith(LAYER_PREFIX)]
+    final_df = _replace_frame_columns(
+        final_df,
+        {name: _transcript_values(name, table[name].to_numpy())
+         for name in (cell_table_columns if keep_only_final_label else table.columns)},
+    )
+    obs_rows = table.index.get_indexer(adata1.obs_names.astype(str))
+    if (obs_rows < 0).any():
+        raise RuntimeError(
+            "Evidence annotation: adata1 MetaSpots are missing from final_data"
+        )
+    _replace_obs_columns(
+        adata1, {name: table[name].to_numpy()[obs_rows] for name in table.columns}
+    )
+
+    record_annotation_report(adata1, report, out_dir)
     return adata1, final_df, (table if keep_only_final_label else None)

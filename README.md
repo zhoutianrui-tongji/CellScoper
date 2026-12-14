@@ -27,7 +27,7 @@ CellScoper mapped **479 million transcripts across 168,236 cells** in one human 
 
 ![CellScoper workflow from individual transcripts to per-cell structure measurements](docs/cellscoper_overview.png)
 
-*CellScoper groups nearby transcripts into MetaSpots, discovers recurring MetaDomains and reports structure measurements for each cell. Cells and plots are schematic. Organelle illustrations adapted from [Servier Medical Art](https://smart.servier.com/) under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).*
+*CellScoper constructs spatially connected MetaSpots (a), learns label-free GE and LENS representations (b), annotates structures and discovers MetaDomains (c), and summarizes cell × structure composition and shifts across cell cycle or hypoxia (d).*
 
 ## Documentation
 

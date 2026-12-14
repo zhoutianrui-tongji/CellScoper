@@ -14,7 +14,7 @@ from .resource_paths import bundled_resource_path
 SEVEN_KEYS   = ['NUCLEUS','NUCLEOLUS','LAMINA','NUCLEAR_PORE','CYTOSOL','ER','OMM']
 
 SEVEN_PRETTY = {'NUCLEUS':'Nucleus','NUCLEOLUS':'Nucleolus','LAMINA':'Lamina',
-                'NUCLEAR_PORE':'Nuclear_Pore','CYTOSOL':'Cytosol','ER':'ER','OMM':'OMM'}
+                'NUCLEAR_PORE':'Nuclear_Pore','CYTOSOL':'Cytosol','ER':'ER','OMM':'Mitochondria'}
 
 SEVEN_COLS   = [SEVEN_PRETTY[k] for k in SEVEN_KEYS]
 
@@ -146,7 +146,7 @@ def project_l1_to_seven(l1_df: pd.DataFrame, mode='strict', mito_non_omm=None, f
             omm = 1.0 - (1.0 - omm) * (1.0 - add_mito)
         elif mito_non_omm == 'Cytosol':
             out['Cytosol'] = 1.0 - (1.0 - out['Cytosol']) * (1.0 - add_mito)
-    out['OMM'] = np.clip(omm, 0.0, 1.0)
+    out['Mitochondria'] = np.clip(omm, 0.0, 1.0)
     out = out.fillna(0.0); out.index.name = 'Common_Gene'
     return out
 
@@ -183,7 +183,7 @@ def _dedup_index_by(df: pd.DataFrame, how='prob_or'):
 def merge_gold(existing_gold_df: pd.DataFrame, new_gold_df: pd.DataFrame, fuse='max'):
     col_alias = {
         'NUCLEUS':'Nucleus','NUCLEOLUS':'Nucleolus','LAMINA':'Lamina',
-        'NUCLEAR_PORE':'Nuclear_Pore','CYTOSOL':'Cytosol','ER':'ER','OMM':'OMM',
+        'NUCLEAR_PORE':'Nuclear_Pore','CYTOSOL':'Cytosol','ER':'ER','OMM':'Mitochondria',
         'ERM':'ER','ER_LUMEN':'ER','ER_Lumen':'ER','ER Membrane':'ER','ER membrane':'ER'
     }
     agg_how = 'prob_or' if fuse=='prob_or' else 'max'
@@ -367,7 +367,7 @@ def _apply_extra_reference_markers(reference: pd.DataFrame) -> pd.DataFrame:
     """Add the bundled markers that improved held-out validation.
 
     ``extra_reference_markers.tsv`` lists genes from CAP-seq (ER), APEX-seq
-    RNA-dependent OMM mRNAs (OMM) and, for nuclear structures, genes placed by
+    RNA-dependent OMM mRNAs (Mitochondria) and, for nuclear structures, genes placed by
     genome position: constitutive LADs (Lamina), SON TSA-seq (Nuclear_Speckle)
     and nucleolar-protein TSA-seq (Nucleolus). Nuclear Pore gets no markers. Each listed gene becomes an unambiguous marker
     of its structure; nuclear speckles are a class the APEX-seq/RNALocate
@@ -382,7 +382,7 @@ def _apply_extra_reference_markers(reference: pd.DataFrame) -> pd.DataFrame:
     extra = pd.read_table(path)
     extra["gene"] = extra["gene"].astype(str)
     reference = reference.copy()
-    # OMM markers come only from the bundled list: mRNAs found at the outer
+    # Mitochondria markers come only from the bundled list: mRNAs found at the outer
     # mitochondrial membrane by at least two independent methods (APEX-seq, CAP-seq,
     # LOCL-TL, SYNJ2BP RIP) and without a signal peptide. APEX-seq OMM lists alone
     # include ER-translated secretory mRNAs labelled across ER-mitochondria contacts.
@@ -392,7 +392,7 @@ def _apply_extra_reference_markers(reference: pd.DataFrame) -> pd.DataFrame:
     # BRCA 5k the cLAD genes' nuclear transcripts sit nearer the nuclear rim and
     # the z top/bottom (beyond nuclear fraction and expression) and each set
     # marks its own region far better than the APEX-seq/Halo-seq mRNA lists.
-    for column in ("OMM", "Lamina", "Nucleolus"):
+    for column in ("Mitochondria", "Lamina", "Nucleolus"):
         if column in reference.columns and (extra["structure"] == column).any():
             reference[column] = 0.0
     # Nuclear Pore has no genome-position set; its ~20 APEX-seq/RNALocate genes never

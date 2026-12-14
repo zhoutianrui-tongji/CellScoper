@@ -96,23 +96,26 @@ def read_spatial_transcripts(path: str) -> pd.DataFrame:
         if column in df.columns:
             df[column] = pd.to_numeric(df[column], errors="raise").astype("float32")
     df["feature_name"] = df["feature_name"].astype("category")
-    if "overlaps_nucleus" in df.columns and pd.api.types.is_integer_dtype(df["overlaps_nucleus"]):
-        if not df["overlaps_nucleus"].dropna().isin([0, 1]).all():
-            raise ValueError("overlaps_nucleus must contain only boolean or 0/1 values")
-        df["overlaps_nucleus"] = df["overlaps_nucleus"].astype("Int8")
-    elif "overlaps_nucleus" in df.columns:
+    if "overlaps_nucleus" in df.columns:
+        df["overlaps_nucleus"] = _normalize_nucleus_flag(df["overlaps_nucleus"])
+    return df
+
+
+def _normalize_nucleus_flag(flag: pd.Series) -> pd.Series:
+    """overlaps_nucleus as nullable Int8; anything but boolean or 0/1 values raises."""
+    if pd.api.types.is_integer_dtype(flag):
+        numeric = flag
+    else:
         normalized = (
-            df["overlaps_nucleus"]
-            .astype("string")
+            flag.astype("string")
             .str.strip()
             .str.lower()
             .replace({"true": "1", "false": "0"})
         )
         numeric = pd.to_numeric(normalized, errors="raise")
-        if not numeric.dropna().isin([0, 1]).all():
-            raise ValueError("overlaps_nucleus must contain only boolean or 0/1 values")
-        df["overlaps_nucleus"] = numeric.astype("Int8")
-    return df
+    if not numeric.dropna().isin([0, 1]).all():
+        raise ValueError("overlaps_nucleus must contain only boolean or 0/1 values")
+    return numeric.astype("Int8")
 
 
 def _read_csv(path: str, usecols, dtype) -> pd.DataFrame:

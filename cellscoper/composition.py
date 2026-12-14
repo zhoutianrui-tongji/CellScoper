@@ -1,7 +1,7 @@
 """Module 2: local gene composition around each transcript (bag of nearby genes, TF-IDF, SVD), streamed per cell so
 no global per-transcript embedding table is materialised."""
 
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 import gc
 import numpy as np
 import pandas as pd
@@ -99,13 +99,17 @@ class _LocalCompositionModel:
         return z, density
 
 def build_composition_embeddings(point_df: pd.DataFrame, transcripts_df: pd.DataFrame, sampled_cell_ids: List,
-                                 show_internal_progress: bool = False) -> Tuple[pd.DataFrame, List[str], "_LocalCompositionModel"]:
+                                 show_internal_progress: bool = False, *, gene_counts: Optional[pd.Series] = None,
+                                 unique_cells=None, load_cells=None) -> Tuple[pd.DataFrame, List[str], "_LocalCompositionModel"]:
     """Module 2: fit the local-composition model; returns (point_df unchanged, feature column names, model).
 
     Each transcript is described by the distance-weighted bag of the ``top_g`` most frequent genes among its
     ``bow_knn_k`` nearest transcripts of the same cell (term frequency, IDF from a sample of cells), projected to
     ``svd_n_components`` dimensions by a sparse random projection. The model is applied per cell inside Module 3
     (``_LocalCompositionModel.transform_cell``), so no per-transcript embedding table is materialised.
+
+    Without a full transcript table (``transcripts_df=None``, ``sampled_cell_ids=None``), pass ``gene_counts`` (per gene)
+    and ``unique_cells``, both in order of first appearance, and ``load_cells``: cell ids -> their transcripts.
     """
     RANDOM_STATE = 42
     # Build vocabulary
@@ -125,7 +129,10 @@ def build_composition_embeddings(point_df: pd.DataFrame, transcripts_df: pd.Data
     else:
         sampled_ids = pd.unique(np.asarray(sampled_cell_ids))
         sub_tr_all = transcripts_df[transcripts_df['cell_id'].isin(sampled_ids)]
-    gene_counts = sub_tr_all['feature_name'].astype(str).value_counts()
+    if gene_counts is None:
+        gene_counts = sub_tr_all['feature_name'].astype(str).value_counts()
+    else:
+        gene_counts = gene_counts.sort_values(ascending=False)  # 并列基因的先后与 value_counts 相同
     # defaults; will be overridden by config when available
     TOP_G = 384
     N_COMP = 24
@@ -242,7 +249,8 @@ def build_composition_embeddings(point_df: pd.DataFrame, transcripts_df: pd.Data
     # Keep module 2 conservative on memory: use at most 2 workers for large runs.
     N_JOBS = max(1, min(2, _preferred_n_jobs()))
     _backend = _joblib_backend()
-    unique_cells = pd.unique(sub_tr_all['cell_id'])
+    if unique_cells is None:
+        unique_cells = pd.unique(sub_tr_all['cell_id'])
     sample_cell_n = len(unique_cells)
     try:
         _cfg = load_params_yaml() or {}
@@ -268,7 +276,8 @@ def build_composition_embeddings(point_df: pd.DataFrame, transcripts_df: pd.Data
         if buf:
             yield buf
 
-    sub_tr_sample = sub_tr_all[sub_tr_all['cell_id'].isin(sample_cells)]
+    sub_tr_sample = (load_cells(sample_cells) if load_cells is not None
+                     else sub_tr_all[sub_tr_all['cell_id'].isin(sample_cells)])
     n_groups_sample = int(sub_tr_sample['cell_id'].nunique(dropna=False)) if len(sub_tr_sample) else 0
 
     def _svd_tf_block(args):

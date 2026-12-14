@@ -123,6 +123,22 @@ class AxisData:
         self.k = smooth_neighbours(np.median(self.size[self.size > 0]), smooth_transcripts)
         self.band = None  # 胞质 MetaSpot 的径向档（set_radial_bands）；None = 不去径向趋势
 
+    @classmethod
+    def from_spots(cls, size: np.ndarray, side: np.ndarray, centroid: np.ndarray, spot_cell: np.ndarray, sample: Mapping[str, np.ndarray],
+                   gene_names: np.ndarray, *, seed: int = 0, n_jobs: int = 1, smooth_transcripts: float = AXIS_SMOOTH_TRANSCRIPTS) -> "AxisData":
+        """分批运行：MetaSpot 级数组覆盖全部数据，转录本只给抽样细胞（``sample``：spot、cell、gene、xyz、in_nucleus，按输入行序）。
+        ``names`` 用 MetaSpot 编号代替名字。"""
+        self = cls.__new__(cls)
+        self.S, self.size, self.side, self.centroid, self.spot_cell = len(size), size, side, centroid, spot_cell
+        self.names = np.arange(self.S)
+        self.codes, self.tx_cell, self.gene_codes = sample["spot"], sample["cell"], sample["gene"]
+        self.xyz, self.part, self.gene_names = sample["xyz"], sample["in_nucleus"], gene_names
+        self.spot_key = spot_cell * 2 + side.astype(int)
+        self.seed, self.n_jobs = int(seed), int(n_jobs)
+        self.k = smooth_neighbours(np.median(size[size > 0]), smooth_transcripts)
+        self.band = None
+        return self
+
     def set_radial_bands(self, radial: np.ndarray, n_bands: int) -> None:
         """胞质 MetaSpot 按到细胞边界的归一化距离（``radial``，与 spot_names 对齐）分 ``n_bands`` 个等人数档。"""
         r = np.asarray(radial, np.float64)
@@ -412,7 +428,7 @@ def validate(
 
 
 def annotate(
-    transcripts: pd.DataFrame,
+    transcripts: Optional[pd.DataFrame],
     inputs: Mapping[str, Any],
     sides: Mapping[bool, Sequence[str]],
     broad: Mapping[bool, str],
@@ -422,6 +438,7 @@ def annotate(
     n_jobs: int = 1,
 ) -> Tuple[pd.DataFrame, Dict[str, Dict[str, Any]]]:
     """Scores, labels and held-out report of every structure. ``inputs``: spot_names, and ge + ge_block and/or lens + z.
+    ``axis_data`` in ``inputs`` (keyword arguments -> AxisData with the cells the LENS null covers) replaces ``transcripts``.
 
     Returns one row per MetaSpot of ``spot_names``: label, per structure ``score__`` and ``q__``; and the report."""
     source = str(options.get("evidence_axis_source", "auto")).lower()
@@ -435,8 +452,14 @@ def annotate(
     ge, lens = inputs.get("ge"), inputs.get("lens")
     if "ge" in source and ge is None:
         raise ValueError(f"annotation.evidence_axis_source={source!r} needs the spatial gene embedding")
-    data = AxisData(transcripts, inputs["spot_names"], seed=int(options.get("evidence_seed", 0)), n_jobs=n_jobs,
+    settings = dict(seed=int(options.get("evidence_seed", 0)), n_jobs=n_jobs,
                     smooth_transcripts=float(options.get("evidence_axis_smooth_transcripts", AXIS_SMOOTH_TRANSCRIPTS)))
+    if inputs.get("axis_data") is not None:
+        if "lens" not in source:
+            raise ValueError("sharded runs need annotation.evidence_axis_source with lens")
+        data = inputs["axis_data"](**settings)
+    else:
+        data = AxisData(transcripts, inputs["spot_names"], **settings)
     q = float(options.get("evidence_axis_q", 0.2))
     radial_bands = int(options.get("evidence_axis_radial_bands", 0) or 0)
     if radial_bands > 0:

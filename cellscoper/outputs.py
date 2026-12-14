@@ -117,7 +117,8 @@ def _write_output_guide(
     out_dir: str,
     *,
     counts: Mapping[str, Any],
-    label_rule: Optional[str],
+    label_rule: Optional[str] = None,
+    annotation_enabled: Optional[bool] = None,
     primary_data_product: str = "final_data.parquet",
 ) -> str:
     """Write a concise human-readable index of production and audit outputs."""
@@ -129,9 +130,17 @@ def _write_output_guide(
         f"{int(counts.get('n_metaspots') or 0):,} MetaSpots, and "
         f"{int(counts.get('n_metadomains') or 0):,} MetaDomains"
     )
+    if label_rule is None and annotation_enabled:
+        label_rule = "evidence_table"
     annotation_section = ""
     if label_rule is not None:
         rule_description = {
+            "evidence_table": (
+                "Each study in the 20-study RNA localization evidence table is gated in LENS; "
+                "MetaSpots clearing the structure-axis threshold (`evidence_axis_q`) form per-structure "
+                "label layers (`subcellular_label__<structure>`) with per-cell amounts set by "
+                "`evidence_layer_amount` (`cell_signal` by default)."
+            ),
             "lens_count": (
                 "A held-out marker test selects supported structures. An Otsu threshold on "
                 "LENS evidence sets the target RNA amount. Evidence and structure-axis ranks "
@@ -141,20 +150,57 @@ def _write_output_guide(
                 "Structure-axis scores are thresholded against shuffled genes using `evidence_axis_q`. "
                 "The validated and exploratory columns apply the supported and suggestive filters."
             ),
-        }[label_rule]
+        }.get(
+            label_rule,
+            f"Subcellular annotations were generated with `evidence_label_rule: {label_rule}`.",
+        )
         annotation_section = f"""
 ## Subcellular annotation
 
-- `subcellular_annotation` uses `{label_rule}`. {rule_description}
-- Check `resolution` and `supported_structures` in `evidence_annotation_report.json`.
-  If the resolution check fails, only Nucleus and Cytosol are reported.
-- `subcellular_annotation_support` distinguishes segmentation from validated
-  or unvalidated structure labels. Read validated labels as RNA enrichment.
-- `subcellular_score__*` and `subcellular_q__*` describe the structure axes.
-  `subcellular_annotation_placed` is for display only.
-- When enabled, `cell_structure_features.parquet` reports per-side label shares.
-  Compare shares at matched transcript depth. To summarize RNA arrangement
-  across cells, divide summed `pair_obs` by summed `pair_exp` when positive.
+Active annotation rule: `{label_rule}`. {rule_description}
+
+- `subcellular_annotation`: the final label per MetaSpot (for overlapping layers, the lowest `q` wins;
+  else `Nucleus` or `Cytosol`).
+- `subcellular_score__<structure>`, `subcellular_q__<structure>`: the
+  continuous structure score of each MetaSpot and the estimated share of false
+  labels at that score. `subcellular_annotation_placed` shows every
+  structure's best MetaSpot per cell, for display only.
+- `subcellular_evidence__<structure>` (`lens_count` rule): the MetaSpot's
+  evidence divided by the structure's amount threshold; at 1 or above it counts
+  toward the structure's amount.
+- `subcellular_label__<structure>` (`evidence_table` rule): the structure's own
+  label layer; layers may overlap (ER and Mitochondria do).
+- `subcellular_annotation_support`: how far each final label can be trusted
+  (`segmentation`, `validated`, or `unvalidated`). Read validated regions as
+  "enriched for", not "is".
+- `subcellular_annotation_validated` and `subcellular_annotation_exploratory`:
+  restricted to supported structures (identical to `subcellular_annotation` under
+  `lens_count` or `evidence_table`).
+- `evidence_annotation_report.json`: per-structure threshold, labelled
+  MetaSpots, held-out marker enrichment with confidence interval, and whether
+  each structure is supported (`unsupported_structures` lists unvalidated calls).
+- `meta-domain`: MetaDomain found from LENS without reference genes
+  (HDBSCAN against gene-shuffled cells), -1 = background; per-MetaDomain side,
+  nucleus share, top genes and nucleus-boundary flag in
+  `adata1.uns["metadomain_discovery"]`. A flagged MetaDomain follows the
+  nucleus-cytoplasm contrast across the nucleus outline.
+- `cell_structure_features.parquet` (with `io.cell_structure_features`):
+  one row per cell side and structure / MetaDomain: label shares (fall with
+  depth), the shares of the structure's label layer (`layer_*_share`) and the pair co-localisation ratio `concentration` (no depth bias,
+  noisy per cell: compare groups by sum(`pair_obs`) / sum(`pair_exp`)), and `reference_coverage`, the share of the cell
+  side's RNA from genes of the localization reference: cells whose RNA is mostly outside it (hepatocytes, plasma cells)
+  have their structure amounts underestimated, so check it before comparing cell types.
+- `gene_structure_composition.parquet` (with `io.cell_structure_features`):
+  per gene, cell side and final label, the transcript count and the fraction
+  of the gene's transcripts on that side carrying the label.
+
+Comparing cells: use `cell_structure_features.parquet`. A cell's labelled
+share of a structure is its amount, judged by the same threshold in every cell;
+it rises with transcript depth, so compare cell types at matched depth. The
+pair co-localisation ratio measures how concentrated the structure's RNA is
+inside the cell, has no depth bias, and does not rise when a structure fills
+the cell. The `subcellular_score__*` columns are
+relative to the cell's own RNA mixture.
 """
     primary_name = os.path.basename(primary_data_product)
     optional_name = (
@@ -212,10 +258,13 @@ the numbers behind them are in the files above.
   pass/fail per structure, share of MetaSpots per final label, held-out marker
   AUROC against random gene sets.
 - `08_structure_share_vs_depth.png`: labelled share against RNA depth per cell
-  side. Compare cells at matched depth.
+  side; the rise with depth is why cells are compared at matched depth.
 - `09_example_cells.png`: six cells chosen by RNA depth only (10–97%
   quantiles): transcripts with cell and nucleus outlines, MetaSpots, final
   labels and MetaDomains.
+- `10_embedding_rgb.png`: the same cells coloured by the first three
+  principal components of the MetaSpots' LENS representation (red, green,
+  blue); regions of one colour show structure before any label is applied.
 
 ## Checkpoints and compact QC
 

@@ -19,7 +19,8 @@
 io:
   # 默认打开（关闭设 false）：输出"细胞 × 结构"特征表 cell_structure_features.parquet
   # （cellscoper/cell_features.py: structure_feature_table；需要注释）。每个细胞每一侧、每种结构和每个 MetaDomain 一行：带标签的 MetaSpot / 转录本比例，以及没有深度偏差的成对共定位比值（单细胞噪声大，
-  # 比较细胞群体时用 sum(pair_obs) / sum(pair_exp)）。
+  # 比较细胞群体时用 sum(pair_obs) / sum(pair_exp)）。同一开关还输出 gene_structure_composition.parquet：每个基因每一侧
+  # 的转录本落在各最终标签里的数量和比例。
   cell_structure_features: true
   # 最终 transcript-level 输出格式
   final_format: parquet
@@ -88,6 +89,10 @@ execution:
   exact_max_metaspots: 200000
   sampled_max_metaspots: 2000000
   partition_rows: 1000000
+  # Parquet input with more transcripts than sharded_min_transcripts is processed in shards of whole cells with at most
+  # shard_max_transcripts each; learning, thresholds and amount ranking still use the whole section.
+  sharded_min_transcripts: 600000000
+  shard_max_transcripts: 400000000
 
 
 # ============================================================
@@ -308,10 +313,41 @@ annotation:
   evidence_axis_smooth_transcripts: 50
   # 胞质分数在定阈值前，按到细胞边界的距离分这么多个等人数档，档内减去均值（去掉群体共有的由外到内趋势）。0 = 关闭。
   evidence_axis_radial_bands: 0
-  # 最终标签的规则：axis = 结构轴（细胞内对比）；lens_count（v1.0.0 起默认） = 每个细胞标多少由 LENS 计数决定（全片一个 Otsu 阈值，
+  # 最终标签的规则：axis = 结构轴（细胞内对比）；lens_count（v1.0.0 的默认） = 每个细胞标多少由 LENS 计数决定（全片一个 Otsu 阈值，
   # 跨细胞可比），标在哪里按计数证据与结构轴分数的细胞内排名平均；结构须过 LENS 门槛（留出参考基因 vs 表达匹配随机基因集 z >= 3）。
   # lens_count 需要 module5.lens_background: own。见 cellscoper/lens_count.py。
-  evidence_label_rule: lens_count
+  # evidence_table（默认） = 用 RNA 定位证据表（evidence_table_file）按研究过 LENS 门槛，标签为结构轴误标估计 <= evidence_axis_q 的 MetaSpot
+  # （胞质 ER 优先，核内结构轴只用各自特有的基因）；每个细胞带标签的 RNA 即该误标水平下的结构量。见 cellscoper/evidence_table.py。
+  evidence_label_rule: evidence_table
+  # lens_count 每个结构标多少的阈值：otsu = 证据的 Otsu 阈值（份额是相对量，随机基因集也能达到相近份额）；
+  # random = 10 组表达匹配随机基因集在同一批 MetaSpot 上证据的 95% 分位（量 = 超出随机基因的部分）；
+  # permuted = 本结构权重在同表达十分位基因间打乱 10 次后证据的 95% 分位。
+  evidence_amount_threshold: otsu
+  # evidence_table 规则用的 RNA 定位证据表（列：gene、structure、study、percentile）；不填 = 包内附带的 20 项研究整合表。
+  evidence_table_file:
+  # evidence_table 规则：胞质结构轴也只用该侧结构特有的证据基因（核内本来如此）。默认 true：ER 与线粒体共享的证据基因
+  # 两条轴都不用，否则两条轴几乎重合。
+  evidence_axis_specific_cytoplasm: true
+  # evidence_table 规则，胞质结构的标签层怎样定量：cell_signal（默认）= 每个细胞标多少由细胞层面信号决定（去掉本细胞最高表达的
+  # evidence_amount_top_genes 个基因后，该结构特有参考基因占比；取 q 阈值层中非零细胞的份额作为分布，按信号分位数映射给
+  # 含该结构标志基因的合格细胞，无标志基因或信号不大于 0 的细胞置零），标在哪里按结构分数从高到低；胞质 RNA < 50 条或正份额细胞不足的细胞沿用 q 阈值层。spatial = 只用 q 阈值（细胞内对比，铺满全细胞的结构会被读少）。
+  # 量为跨细胞可比的相对量。核内结构见 evidence_amount_nuclear。
+  # cell_signal_raise（试验）= 同 cell_signal，但每个细胞的份额不低于它在 q 阈值层的份额（信号只上调，不削掉空间证据清楚的标签）。
+  evidence_layer_amount: cell_signal
+  evidence_amount_top_genes: 20
+  # true（默认）：核内结构（核斑点、核纤层、核仁）也按细胞层面信号定量（核内 RNA，去掉本细胞核内最高表达的基因），
+  # 去掉核内标签量的深度依赖；代价是核斑点的标签位置略不精确（留出基因富集低 2–8%）。false：核内只按细胞内对比（q 阈值层）。
+  evidence_amount_nuclear: true
+  # cell_signal 的细节：
+  # evidence_amount_signal：covered（默认）= 只在证据表覆盖的基因（含各结构标志基因）中算结构标志基因占比，参考外的高表达基因
+  #   （免疫球蛋白、载脂蛋白等）不进分子也不进分母；top_genes = 去掉本细胞前 evidence_amount_top_genes 个基因后在全部 RNA 中的占比。
+  # evidence_amount_shrink：true（默认）= 按细胞间方差估计的经验贝叶斯收缩，RNA 少的细胞信号向全片均值靠，不设人为强度。
+  # evidence_amount_rounding：nearest（默认）= 越过目标份额的 MetaSpot 只有中点未越线才标（RNA 少、MetaSpot 少的细胞不系统多标）；over = 总是标。
+  # evidence_amount_protect_q：q 不超过该值的 q 层 MetaSpot 不被细胞信号削掉；null（默认）= 关闭（打开会破坏同类型细胞间的量排序）。
+  evidence_amount_signal: covered
+  evidence_amount_shrink: true
+  evidence_amount_rounding: nearest
+  evidence_amount_protect_q: null
   # 留出基因检验：折数、自助抽样次数、用多少个细胞（每折都要重算表示，只影响报告）。
   evidence_validation_folds: 5
   evidence_bootstrap: 2000
@@ -322,9 +358,9 @@ annotation:
   evidence_min_gene_transcripts: 50
   # 参考基因归入某一结构所需的领先幅度（0-1 归一化得分）。
   evidence_marker_margin: 0.2
-  # 数据门槛：基因核内偏好在两半细胞间的 Spearman 相关低于该值时，判定数据不具备亚细胞分辨率，
+  # 数据门槛：跨半边单细胞核/质识别准确率低于该值（50% 为随机）时，判定数据不具备亚细胞分辨率，
   # 只输出 Nucleus/Cytosol。
-  evidence_min_resolution: 0.3
+  evidence_min_resolution: 0.7
   evidence_seed: 0
 
 

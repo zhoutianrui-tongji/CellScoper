@@ -31,7 +31,7 @@ data and how many of its MetaSpots lie on the opposite side of the outline. Gene
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import pandas as pd
@@ -300,6 +300,11 @@ def gene_nuclear_log_odds(cell: np.ndarray, gene: np.ndarray, nuclear: np.ndarra
     g = t.groupby("gene").agg(obs=("y", "sum"), exp=("p", "sum"), n=("y", "size"))
     g.index = pd.Index(np.asarray(upper_names)[g.index.to_numpy()].astype(str), name="gene")
     g = g.sort_index()
+    return nuclear_log_odds(g)
+
+
+def nuclear_log_odds(g: pd.DataFrame) -> pd.Series:
+    """Log odds ratio per gene from ``obs`` / ``exp`` (observed and expected nuclear transcripts) and ``n`` (all)."""
     return np.log((g.obs + 1) / (g.exp + 1)) - np.log((g.n - g.obs + 1) / (g.n - g.exp + 1))
 
 
@@ -350,17 +355,18 @@ def marker_auc(profile: np.ndarray, genes: Sequence[str], markers: Sequence[str]
     return float((r[m].mean() - (m.sum() + 1) / 2) / (len(profile) - m.sum()))
 
 
-def discover_for_adata(adata1, point_df: pd.DataFrame, *, smooth_transcripts: float = 50.0, q: float = 0.2,
-                       seed: int = 0, n_top_genes: int = 20) -> Tuple[np.ndarray, np.ndarray, Dict[str, np.ndarray]]:
+def discover_for_adata(adata1, point_df: Optional[pd.DataFrame], *, smooth_transcripts: float = 50.0, q: float = 0.2,
+                       seed: int = 0, n_top_genes: int = 20, data=None, gene_log_odds=None) -> Tuple[np.ndarray, np.ndarray, Dict[str, np.ndarray]]:
     """Pipeline adapter: MetaDomains of ``adata1`` from its LENS embedding (``obsm['X_lens']``, ``uns['lens']``)
     and the transcript table (cell_id, feature_name, x/y[/z]_location, in_nucleus, metaspot). Returns the MetaDomain per
     MetaSpot (-1 = background), its score, and a summary (one entry per MetaDomain: side, nucleus share, size,
-    reproducibility, null share, nucleus-boundary check, top genes of the unit-row decoder profile) that h5ad can store."""
+    reproducibility, null share, nucleus-boundary check, top genes of the unit-row decoder profile) that h5ad can store.
+    Without a transcript table pass ``data`` (``AxisData.from_spots``) and ``gene_log_odds``."""
     from .structure_axes import AxisData
 
-    spots = adata1.obs_names.astype(str).to_numpy()
     lens = adata1.uns["lens"]
-    data = AxisData(point_df, spots, seed=seed, smooth_transcripts=smooth_transcripts)
+    if data is None:
+        data = AxisData(point_df, adata1.obs_names.astype(str).to_numpy(), seed=seed, smooth_transcripts=smooth_transcripts)
     side_depth = pd.Series(data.size).groupby(data.spot_key).transform("sum").to_numpy()
     domain, score, table, _, zs = discover_metadomains(
         np.asarray(adata1.obsm["X_lens"], np.float32), np.asarray(lens["null_z"], np.float32), lens["null_spots"],
@@ -368,8 +374,8 @@ def discover_for_adata(adata1, point_df: pd.DataFrame, *, smooth_transcripts: fl
     genes = np.asarray(lens["gene_names"]).astype(str)
     profiles = domain_gene_profiles(zs, domain, np.asarray(lens["gene_loadings"]), len(table))
     if len(table):
-        gene_lo = gene_nuclear_log_odds(point_df["cell_id"], point_df["feature_name"],
-                                        point_df["in_nucleus"].to_numpy(bool))
+        gene_lo = gene_log_odds if gene_log_odds is not None else gene_nuclear_log_odds(
+            point_df["cell_id"], point_df["feature_name"], point_df["in_nucleus"].to_numpy(bool))
         table = pd.concat([table, nucleus_boundary_check(profiles, genes, gene_lo, domain, data.side)], axis=1)
     summary = {col: table[col].to_numpy() for col in table.columns} if len(table) else {"metadomain": np.zeros(0, np.int64)}
     summary["top_genes"] = np.array([",".join(genes[np.argsort(-p)[:n_top_genes]]) for p in profiles], dtype=object).astype(str)

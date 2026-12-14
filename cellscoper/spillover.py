@@ -34,27 +34,38 @@ def relative_type_expression(
         genes = pd.Index(names.cat.categories[order].astype(str))
     else:
         gene_codes, genes = pd.factorize(names.astype(str))
-    n_types = min(int(n_types), len(cells))
-    if n_types < 2 or len(genes) < 3:
+    if not can_group_cells(len(cells), len(genes), n_types):
         ones = np.ones(len(spatial_df))
         return (ones, cell_codes, np.zeros(len(cells), np.int64)) if return_cell_types else ones
     counts = sp.csr_matrix(
         (np.ones(len(spatial_df), np.float32), (cell_codes, gene_codes)),
         shape=(len(cells), len(genes)),
     )
+    relative, cell_type = type_relative_table(counts, n_types, seed)
+    per_transcript = relative[cell_type[cell_codes], gene_codes]
+    return (per_transcript, cell_codes, cell_type) if return_cell_types else per_transcript
+
+
+def can_group_cells(n_cells: int, n_genes: int, n_types: int = 10) -> bool:
+    """Whether there are enough cells and genes to form cell types; without them no transcript is foreign."""
+    return min(int(n_types), n_cells) >= 2 and n_genes >= 3
+
+
+def type_relative_table(counts: sp.csr_matrix, n_types: int = 10, seed: int = 0):
+    """(cell type x gene expression relative to the gene's top type, type per cell) from a cell x gene count matrix."""
+    n_cells, n_genes = counts.shape
+    n_types = min(int(n_types), n_cells)
     norm = sp.diags(1e4 / np.asarray(counts.sum(1)).ravel()) @ counts
     norm.data = np.log1p(norm.data)
     # Cell groups: k-means on up to 30 SVD components; no external cell-type labels are needed.
     # Rare types that k-means merges with a larger one keep their genes only if that type also expresses them.
-    n_comp = max(1, min(30, len(genes) - 1, len(cells) - 1))
+    n_comp = max(1, min(30, n_genes - 1, n_cells - 1))
     embedding = TruncatedSVD(n_comp, random_state=seed).fit_transform(norm)
     cell_type = KMeans(n_types, n_init=10, random_state=seed).fit_predict(embedding)
     membership = sp.csr_matrix(
-        (np.ones(len(cells), np.float32), (cell_type, np.arange(len(cells)))),
-        shape=(n_types, len(cells)),
+        (np.ones(n_cells, np.float32), (cell_type, np.arange(n_cells))),
+        shape=(n_types, n_cells),
     )
     type_counts = (membership @ counts).toarray()
     fraction = type_counts / type_counts.sum(1, keepdims=True).clip(min=1)
-    relative = fraction / fraction.max(0, keepdims=True).clip(min=1e-12)
-    per_transcript = relative[cell_type[cell_codes], gene_codes]
-    return (per_transcript, cell_codes, cell_type) if return_cell_types else per_transcript
+    return fraction / fraction.max(0, keepdims=True).clip(min=1e-12), cell_type

@@ -8,6 +8,7 @@ from cellscoper.outputs import _write_output_guide
 class OutputGuideTests(TestCase):
     def test_rule_specific_guidance(self):
         for rule, description in [
+            ("evidence_table", "evidence_layer_amount"),
             ("lens_count", "Otsu"),
             ("axis", "evidence_axis_q"),
             (None, None),

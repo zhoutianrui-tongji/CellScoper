@@ -7,7 +7,7 @@
 01 外来转录本删除（预处理阶段写出，plot_foreign_removal）
 02 MetaSpot 划分        03 基因嵌入        04 LENS 训练曲线（LENS 训练后写出，plot_lens_training）
 05 LENS 信号 vs 打乱    06 MetaDomain      07 注释验证        08 标签占比 vs RNA 深度
-09 示例细胞
+09 示例细胞            10 示例细胞的 LENS 表示（前 3 个主成分 → RGB）
 
 样式：所有图共用 STYLE（只在画图时生效，不改全局 rcParams）。颜色取自参考调色板并用校验脚本检查过：
 核内结构 4 色两两可分、胞质 2 色可分（色盲 ΔE ≥ 16）；MetaDomain 3 色红绿色盲 ΔE 6.9，示例细胞里
@@ -42,7 +42,7 @@ SEQUENTIAL = LinearSegmentedColormap.from_list("cellscoper_blue", ["#cde2fb", "#
 STRUCTURE_COLOURS = {
     "Nucleus": "#a19f99", "Cytosol": "#dcdbd6",
     "Nucleolus": "#e87ba4", "Lamina": "#008300", "Nuclear Pore": "#eda100", "Nuclear Speckle": "#6250d6",
-    "ER": "#eb6834", "OMM": "#2a78d6",
+    "ER": "#eb6834", "Mitochondria": "#2a78d6",
 }
 _FALLBACK = ["#1baf7a", "#e34948", "#52514e"]
 _DOMAIN_COLOURS = ["#1baf7a", "#e34948", "#eda100", "#6250d6", "#008300", "#e87ba4"]
@@ -205,8 +205,13 @@ def plot_foreign_removal(out_dir: str, cell_codes: np.ndarray, cell_type: np.nda
     removed: 每条转录本是否被删。"""
     ok = cell_codes >= 0
     n_cells = len(cell_type)
-    before = np.bincount(cell_codes[ok], minlength=n_cells)
-    gone = np.bincount(cell_codes[ok], weights=removed[ok].astype(float), minlength=n_cells)
+    plot_foreign_counts(out_dir, np.bincount(cell_codes[ok], minlength=n_cells),
+                        np.bincount(cell_codes[ok], weights=removed[ok].astype(float), minlength=n_cells), cell_type, threshold)
+
+
+@_styled
+def plot_foreign_counts(out_dir: str, before: np.ndarray, gone: np.ndarray, cell_type: np.ndarray, threshold: float) -> None:
+    """``plot_foreign_removal`` 的画图部分：输入每个细胞删除前的转录本数和删除数。"""
     share = gone / np.maximum(before, 1)
     total, n_all = int(gone.sum()), int(before.sum())
     fig, ax = _figure(13, 3.9, f"Module 1 · foreign transcripts removed: {total:,} of {n_all:,} "
@@ -338,45 +343,91 @@ def plot_gene_embedding(out_dir: str, ge: Mapping, markers: Mapping[str, List[st
 # ---------------------------------------------------------------- 04 LENS 训练
 @_styled
 def plot_lens_training(out_dir: str, table: pd.DataFrame, best_epoch: int) -> None:
-    """table: epoch, train_nll, heldout_gain_nats（module5_lens_training.csv 的列）。
+    """table: epoch, train_nll, heldout_gain_nats（可选 train_gain_nats；module5_lens_training.csv）。
 
-    a 把留出增益换成直观单位：真实被藏基因的概率比“按细胞平均组成去猜”高多少（e^gain − 1）。"""
+    a 画留出增益相对最优轮的收敛进度；b 画真实原始 NLL 及平滑趋势；c 画按 15-RNA MetaSpot 折算的相对不确定度。"""
     epoch = table["epoch"].to_numpy()
     pct = (np.exp(table["heldout_gain_nats"].to_numpy(float)) - 1) * 100
     kept = int(best_epoch) if int(best_epoch) in epoch else int(epoch[np.argmax(pct)])
-    final = float(pct[np.flatnonzero(epoch == kept)[0]])
+    kept_idx = int(np.flatnonzero(epoch == kept)[0])
+    final_gain_nats = float(table["heldout_gain_nats"].to_numpy(float)[kept_idx])
+    final = float(pct[kept_idx])
+    spot_ratio = float(np.exp(15.0 * final_gain_nats))
+    use_rel_a = final > 1e-6
+    y_a = (pct / final) * 100 if use_rel_a else pct
+    has_train_gain = "train_gain_nats" in table.columns and table["train_gain_nats"].notna().all()
     fig, ax = _figure(
-        12.5, 4.6, "Module 5 · LENS training: learning where RNA sits inside the cell", 2,
-        subtitle="Task: hide 25% of the RNA in a MetaSpot and predict which genes they were from the remaining RNA and its "
-                 "neighbours.\nScore (a), on cells never used for training: how much more likely the true hidden gene is "
-                 "than a guess from the cell's average RNA mix.",
-        width_ratios=[1.6, 1])
+        14.5, 4.4, "Module 5 · LENS training: learning where RNA sits inside the cell", 3,
+        subtitle="Task: hide 25% of the RNA in a MetaSpot and predict which genes they were after log B removes each cell's average RNA mix.\n"
+                 "Reference: within-cell shuffle stays ~78–86% in (c); organelle identity is tested downstream (figs. 07–08).",
+        width_ratios=[1.25, 1, 1])
     a = ax[0]
-    a.plot(epoch, pct, color=ACCENT, lw=1.8)
-    a.fill_between(epoch, 0, pct, color=ACCENT, alpha=0.08, lw=0)
+    ep_a = np.r_[0, epoch]
+    y_a_plot = np.r_[0.0, y_a]
+    a.plot(ep_a, y_a_plot, color=ACCENT, lw=1.8)
+    a.fill_between(ep_a, 0, y_a_plot, color=ACCENT, alpha=0.08, lw=0)
+    a.plot(0, 0.0, "o", ms=5, color=INK2, mec="white", mew=1.0)
     for share in (0.5, 0.95):
         e = int(epoch[np.argmax(pct >= share * final)])
-        y = float(pct[epoch == e][0])
+        y = float(y_a[epoch == e][0])
         a.plot(e, y, "o", ms=6, color=ACCENT, mec="white", mew=1.2)
         a.annotate(f"{int(share * 100)}% of final by epoch {e}", xy=(e, y), xytext=(10, -18), textcoords="offset points",
                    fontsize=8, color=INK2, ha="left", va="top")
-    a.plot(kept, final, "o", ms=9, color=ACCENT, mec="white", mew=1.5)
-    a.annotate(f"kept model: epoch {kept}\n+{final:.1f}%", xy=(kept, final), xytext=(-12, 12), textcoords="offset points",
+    y_kept = float(y_a[kept_idx])
+    a.plot(kept, y_kept, "o", ms=9, color=ACCENT, mec="white", mew=1.5)
+    kept_label = (f"kept: epoch {kept} (100%)\n+{final:.1f}% / RNA (≈{spot_ratio:.1f}× / 15-RNA spot)"
+                  if use_rel_a else f"kept model: epoch {kept}\n+{final:.1f}%")
+    a.annotate(kept_label, xy=(kept, y_kept), xytext=(-12, 12), textcoords="offset points",
                fontsize=8.5, color=INK, ha="right", va="bottom", fontweight="bold")
     if epoch[-1] > kept:
         a.axvspan(kept, epoch[-1], color="#f0efec", lw=0)
         a.annotate("no further gain\n→ stopped", xy=(epoch[-1], 0), xycoords=("data", "axes fraction"), xytext=(-2, 6),
                    textcoords="offset points", fontsize=7.5, color=INK2, ha="right", va="bottom")
-    a.set_ylim(min(0.0, float(pct.min()) * 1.15), max(pct.max(), 1e-6) * 1.3)
-    a.axhline(0, color=INK2, lw=0.8)
+    a.set_ylim(min(0.0, float(y_a.min()) * 1.15), 128.0 if use_rel_a else max(y_a.max(), 1e-6) * 1.3)
+    a.axhline(0, color=INK2, lw=0.8, ls="--")
+    a.annotate("0% = cell average only", xy=(0, 0), xytext=(8, 3), textcoords="offset points",
+               fontsize=7.5, color=INK2, ha="left", va="bottom")
     a.grid(axis="y")
-    a.set(xlabel="epoch (one pass over a sample of training MetaSpots)", ylabel="hidden gene: % more likely\nthan from cell average",
-          title="Held-out improvement — the number that matters")
+    a.set(xlabel="epoch (0 = before training; ≤ 1M MetaSpots/epoch)",
+          ylabel="% of peak held-out gain" if use_rel_a else "hidden gene: % more likely\nthan from cell average",
+          title="Held-out convergence (relative to peak)" if use_rel_a else "Held-out improvement")
+
+    win = min(5, len(epoch))
     b = ax[1]
-    b.plot(epoch, table["train_nll"], color=MUTED, lw=1.2)
-    b.axvline(kept, color=MUTED, lw=0.8)
+    nll = table["train_nll"].to_numpy(float)
+    nll_trend = pd.Series(nll).rolling(win, min_periods=1, center=True).mean().to_numpy()
+    b.plot(epoch, nll, color=MUTED, lw=0.9, alpha=0.35, label="per-epoch (random masks)")
+    b.plot(epoch, nll_trend, color=INK, lw=1.6, label="5-epoch trend")
+    b.axvline(kept, color=ACCENT, lw=0.9, ls="--", alpha=0.6)
     b.grid(axis="y")
-    b.set(xlabel="epoch", ylabel="nats per hidden transcript", title="Training loss (should go down)")
+    b.legend(loc="upper center", frameon=False, fontsize=7.5)
+    b.set(xlabel="epoch", ylabel="nats per hidden transcript", title="Training loss (raw jitter + trend)")
+
+    c = ax[2]
+    ep_c = np.r_[0, epoch]
+    val_unc = np.exp(-15.0 * table["heldout_gain_nats"].to_numpy(float)) * 100
+    top_c = max(128.0, float(val_unc.max()) * 1.15)
+    if has_train_gain:
+        train_unc = np.exp(-15.0 * table["train_gain_nats"].to_numpy(float)) * 100
+        train_trend = pd.Series(train_unc).rolling(win, min_periods=1, center=True).mean().to_numpy()
+        c.plot(ep_c, np.r_[100.0, train_unc], color=MUTED, lw=0.9, alpha=0.35, label="train (per-epoch)")
+        c.plot(ep_c, np.r_[100.0, train_trend], color=INK, lw=1.6, label="train (5-epoch trend)")
+        top_c = max(top_c, float(train_unc.max()) * 1.15)
+    c.plot(ep_c, np.r_[100.0, val_unc], color=ACCENT, lw=1.8, label="held-out (10% cells)")
+    c.plot(0, 100.0, "o", ms=5, color=INK2, mec="white", mew=1.0)
+    y_kept_c = float(val_unc[kept_idx])
+    c.plot(kept, y_kept_c, "o", ms=7, color=ACCENT, mec="white", mew=1.2)
+    dy_c = -16 if y_kept_c > 65 else 16
+    va_c = "top" if y_kept_c > 65 else "bottom"
+    c.annotate(f"{y_kept_c:.0f}% (−{100 - y_kept_c:.0f}%)", xy=(kept, y_kept_c), xytext=(-8, dy_c),
+               textcoords="offset points", fontsize=8, color=INK, fontweight="bold", ha="right", va=va_c)
+    c.axhline(100.0, color=INK2, lw=0.8, ls="--")
+    c.axvline(kept, color=ACCENT, lw=0.9, ls="--", alpha=0.6)
+    c.set_ylim(0.0, top_c)
+    c.grid(axis="y")
+    c.legend(loc="upper center", frameon=False, fontsize=7.5)
+    c.set(xlabel="epoch", ylabel="15-RNA MetaSpot uncertainty\n(cell average = 100%)",
+          title="MetaSpot uncertainty: train vs held-out" if has_train_gain else "MetaSpot uncertainty (held-out)")
     _save(fig, out_dir, "04_lens_training")
 
 
@@ -732,6 +783,72 @@ def plot_example_cells(out_dir: str, rows: pd.DataFrame, cell_bounds: Optional[p
     _save(fig, out_dir, "09_example_cells", bottom=0.025)
 
 
+# ---------------------------------------------------------------- 10 LENS 表示的 RGB
+RGB_PCA_SAMPLE = 100_000  # PCA 和颜色拉伸只用这么多随机 MetaSpot，全量数据也只要几秒
+
+
+def embedding_rgb(z: np.ndarray, rows_idx: np.ndarray, seed: int = 0) -> np.ndarray:
+    """z（MetaSpot × 维度）的前 3 个主成分映射成 RGB，返回 rows_idx 这些 MetaSpot 的颜色（n × 3，0–1）。
+
+    每个成分按所有 MetaSpot（抽样）的 1%–99% 分位拉伸到 0–1，所以不同细胞的颜色可以直接比较。"""
+    z = np.asarray(z, np.float64)
+    rng = np.random.default_rng(seed)
+    sample = z[rng.choice(len(z), min(len(z), RGB_PCA_SAMPLE), replace=False)]
+    mean = sample.mean(0)
+    _, _, vt = np.linalg.svd(sample - mean, full_matrices=False)
+    basis = vt[:3].T
+    lo, hi = np.quantile((sample - mean) @ basis, [0.01, 0.99], axis=0)
+    rgb = ((z[rows_idx] - mean) @ basis - lo) / np.maximum(hi - lo, 1e-12)
+    if rgb.shape[1] < 3:  # 表示不足 3 维时缺的通道取中间值
+        rgb = np.column_stack([rgb, np.full((len(rgb), 3 - rgb.shape[1]), 0.5)])
+    return np.clip(rgb, 0.0, 1.0)
+
+
+@_styled
+def plot_embedding_rgb(out_dir: str, z: np.ndarray, spot_names: pd.Index, rows: pd.DataFrame,
+                       cell_bounds: Optional[pd.DataFrame], nucleus_bounds: Optional[pd.DataFrame], cells: List[str]) -> None:
+    """示例细胞（与 09 相同）的每条转录本按其 MetaSpot 的 LENS 表示着色：前 3 个主成分 = 红、绿、蓝。
+
+    rows: 这些细胞的转录本（cell_id, x_location, y_location, metaspot）。"""
+    idx = spot_names.get_indexer(rows["metaspot"].astype(str))
+    if (idx < 0).all():
+        return
+    colours = np.full((len(rows), 3), 0.6)
+    colours[idx >= 0] = embedding_rgb(z, idx[idx >= 0])
+    ncols = min(len(cells), 3)
+    nrows = int(np.ceil(len(cells) / ncols))
+    fig = Figure(figsize=(3.4 * ncols, 3.4 * nrows + 1.0))
+    axes = np.atleast_1d(fig.subplots(nrows, ncols)).ravel()
+    _header(fig, "Module 5 · LENS representation of the example cells (same cells as 09)",
+            "Colour = first three principal components of each MetaSpot's LENS representation (red, green, blue), "
+            "stretched over all MetaSpots;\nsimilar colour = similar local RNA composition. Look for regions of one colour "
+            "inside cells before reading the labels. Blue line = nucleus.")
+    rows = rows.assign(_r=colours[:, 0], _g=colours[:, 1], _b=colours[:, 2])
+    by_cell = {c: g for c, g in rows.groupby(rows["cell_id"].astype(str), observed=True)}
+    for ax, cell in zip(axes, cells):
+        pts = by_cell.get(cell)
+        if pts is None:
+            ax.set_visible(False)
+            continue
+        ax.scatter(pts["x_location"], pts["y_location"], s=1.6, c=pts[["_r", "_g", "_b"]].to_numpy(), linewidths=0,
+                   rasterized=True)
+        for bounds, colour in ((cell_bounds, MUTED), (nucleus_bounds, ACCENT)):
+            if bounds is not None:
+                vtx = bounds[bounds["cell_id"].astype(str) == cell]
+                if len(vtx):
+                    ax.plot(np.r_[vtx["vertex_x"], vtx["vertex_x"].iloc[:1]], np.r_[vtx["vertex_y"], vtx["vertex_y"].iloc[:1]],
+                            color=colour, lw=0.9)
+        ax.set_aspect("equal")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        ax.set_title(f"{cell} · {len(pts):,} transcripts", fontsize=9, color=INK2)
+    for ax in axes[len(cells):]:
+        ax.set_visible(False)
+    _save(fig, out_dir, "10_embedding_rgb")
+
+
 # ---------------------------------------------------------------- 入口
 def write_run_figures(out_dir: str, adata1, final_df: Optional[pd.DataFrame] = None,
                       cell_features: Optional[pd.DataFrame] = None,
@@ -739,7 +856,7 @@ def write_run_figures(out_dir: str, adata1, final_df: Optional[pd.DataFrame] = N
                       nucleus_bounds: Optional[pd.DataFrame] = None,
                       example_cells: Optional[List[str]] = None,
                       markers: Optional[Mapping[str, List[str]]] = None) -> None:
-    """运行结束时画 02、03、05–09（01 在预处理、04 在 LENS 训练后各自写出）。缺输入的图跳过。
+    """运行结束时画 02、03、05–10（01 在预处理、04 在 LENS 训练后各自写出）。缺输入的图跳过。
 
     markers: 注释所用的参考 marker 集合（结构 → 基因名），03 图用；报告里只存了个数。
     example_cells: 已选好的示例细胞（回填时按全量深度预先选）；None 时按 final_df 的深度选。"""
@@ -779,13 +896,20 @@ def write_run_figures(out_dir: str, adata1, final_df: Optional[pd.DataFrame] = N
     if cell_features is not None and len(cell_features):
         jobs.append(("08_structure_share_vs_depth", lambda: plot_share_vs_depth(out_dir, cell_features)))
     if final_df is not None and len(final_df):
+        cells = example_cells or pick_example_cells(final_df["cell_id"].value_counts())
+
         def examples():
-            cells = example_cells or pick_example_cells(final_df["cell_id"].value_counts())
             keep = [c for c in ("cell_id", "x_location", "y_location", "metaspot", "subcellular_annotation", "meta-domain")
                     if c in final_df.columns]
             rows = final_df.loc[final_df["cell_id"].isin(cells), keep]
             plot_example_cells(out_dir, rows, cell_bounds, nucleus_bounds, cells)
         jobs.append(("09_example_cells", examples))
+        if "X_lens" in adata1.obsm and {"metaspot", "x_location", "y_location"} <= set(final_df.columns):
+            def embedding():
+                rows = final_df.loc[final_df["cell_id"].isin(cells), ["cell_id", "x_location", "y_location", "metaspot"]]
+                plot_embedding_rgb(out_dir, adata1.obsm["X_lens"], adata1.obs_names.astype(str), rows, cell_bounds,
+                                   nucleus_bounds, cells)
+            jobs.append(("10_embedding_rgb", embedding))
     for name, job in jobs:
         try:
             job()

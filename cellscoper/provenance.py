@@ -186,6 +186,8 @@ def bundled_reference_provenance(
         "2019_CELL_APEXSeq.tsv",
         "RNALocateV3.txt",
         "extra_reference_markers.tsv",
+        "rna_localization_evidence.tsv",
+        "hgnc_symbol_map.tsv",
     ):
         path = bundled_resource_path(name)
         records[name] = (

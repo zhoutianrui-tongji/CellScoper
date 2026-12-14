@@ -14,14 +14,9 @@ from .runtime import _preferred_n_jobs
 from .spatial_gene_embedding import GENE_EMBEDDING_REP, metaspot_gene_embedding
 
 
-def _compute_gene_embedding(point_df: pd.DataFrame, metaspot_names, m5_config: Mapping[str, Any], uns: Optional[Any] = None) -> np.ndarray:
-    """Spatial gene embedding per MetaSpot with the module5.gene_embedding_* settings; gene vectors go to uns['gene_embedding']."""
-    m5 = m5_config or {}
-    gene_vectors: Dict[str, Any] = {}
-    embedding = metaspot_gene_embedding(
-        point_df,
-        metaspot_names,
-        metaspot_col=METASPOT_COL,
+def gene_embedding_options(m5: Mapping[str, Any]) -> Dict[str, Any]:
+    """Arguments of the spatial gene embedding from the module5 settings."""
+    return dict(
         pair_radius=m5.get('gene_embedding_pair_radius', 'auto'),
         neighbour_radius=m5.get('gene_embedding_neighbour_radius', 'auto'),
         scale=m5.get('gene_embedding_scale', 'multiscale'),
@@ -30,6 +25,17 @@ def _compute_gene_embedding(point_df: pd.DataFrame, metaspot_names, m5_config: M
         pseudo_count=float(m5.get('gene_embedding_pseudo_count', 5.0)),
         max_cells=int(m5.get('gene_embedding_max_cells', 20000)),
         seed=int(m5.get('random_seed', 42)),
+    )
+
+
+def _compute_gene_embedding(point_df: pd.DataFrame, metaspot_names, m5_config: Mapping[str, Any], uns: Optional[Any] = None) -> np.ndarray:
+    """Spatial gene embedding per MetaSpot with the module5.gene_embedding_* settings; gene vectors go to uns['gene_embedding']."""
+    gene_vectors: Dict[str, Any] = {}
+    embedding = metaspot_gene_embedding(
+        point_df,
+        metaspot_names,
+        metaspot_col=METASPOT_COL,
+        **gene_embedding_options(m5_config or {}),
         log=_logging.getLogger("cellscoper").info,
         n_jobs=_preferred_n_jobs(),
         gene_vectors=gene_vectors,
@@ -104,9 +110,7 @@ def run_module5_simple(
             log=_logging.getLogger("cellscoper").info,
             n_jobs=_preferred_n_jobs(),
         )
-        adata1.uns["lens"] = {k: v for k, v in lens_diag.items() if k != "history"}
-        for col in ("heldout_gain", "train_nll", "seconds"):
-            adata1.uns["lens"][f"{col}_history"] = np.asarray([h[col] for h in lens_diag["history"]])
+        adata1.uns["lens"] = lens_uns(lens_diag)
         _step_done("LENS (masked-transcript model)", t_lens)
     if "cell_id" not in adata1.obs.columns:
         owners = (
@@ -125,6 +129,23 @@ def run_module5_simple(
         raise ValueError("MetaDomains need the gene-shuffled LENS null: set module5.lens_null_cells > 0")
     t_md = _step_start("MetaDomain discovery")
     domain, score, summary = discover_for_adata(adata1, point_df, q=metadomain_q, seed=random_seed)
+    n_domains = record_metadomains(adata1, domain, score, summary, random_seed, metadomain_q)
+    _step_done("MetaDomain discovery", t_md)
+    return adata1, pd.DataFrame({"n_metaspots": [adata1.n_obs], "n_metadomains": [n_domains],
+                                 "background_share": [float(np.mean(domain < 0))]})
+
+
+def lens_uns(lens_diag: Mapping[str, Any]) -> Dict[str, Any]:
+    """LENS diagnostics as stored in adata1.uns["lens"]: the training history as one array per quantity."""
+    out = {k: v for k, v in lens_diag.items() if k != "history"}
+    for col in ("heldout_gain", "train_gain", "train_nll", "seconds"):
+        out[f"{col}_history"] = np.asarray([h[col] for h in lens_diag["history"]])
+    return out
+
+
+def record_metadomains(adata1: ad.AnnData, domain: np.ndarray, score: np.ndarray, summary: Mapping[str, Any],
+                       random_seed: int, metadomain_q: float) -> int:
+    """Write the MetaDomain of every MetaSpot and the discovery summary to ``adata1``; returns the number of MetaDomains."""
     adata1.obs = adata1.obs.copy()
     adata1.obs["meta-domain"] = pd.Categorical(domain.astype(np.int64).astype(str))
     adata1.obs["meta-domain_score"] = score.astype(np.float32)
@@ -138,11 +159,9 @@ def run_module5_simple(
         "n_metadomains": n_domains,
         "background_share": float(np.mean(domain < 0)),
     }
-    _step_done("MetaDomain discovery", t_md)
     _logging.getLogger("cellscoper").info(
         "Module 5 · MetaDomains: %d found, %.1f%% of MetaSpots inside one", n_domains, 100.0 * float(np.mean(domain >= 0)))
-    return adata1, pd.DataFrame({"n_metaspots": [adata1.n_obs], "n_metadomains": [n_domains],
-                                 "background_share": [float(np.mean(domain < 0))]})
+    return n_domains
 
 
 def build_adata2_from_adata1_and_pointdf(
