@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "CellScoper"
+description = "Subcellular structure discovery and annotation for imaging-based spatial transcriptomics"
+readme = "README.md"
+authors = [{name = "CellScoper Contributors"}]
+license = "MIT"
+requires-python = ">=3.9"
+dynamic = ["version", "dependencies"]
+classifiers = [
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+
+[project.urls]
+Homepage = "https://github.com/zhoutianrui-tongji/CellScoper"
+Documentation = "https://zhoutianrui-tongji.github.io/CellScoper/"
+Issues = "https://github.com/zhoutianrui-tongji/CellScoper/issues"
+
+[project.scripts]
+cellscoper = "cellscoper.cli:main"
+
+[tool.setuptools]
+packages = ["cellscoper"]
+
+[tool.setuptools.dynamic]
+version = {attr = "cellscoper.__version__"}
+dependencies = {file = ["requirements.txt"]}

@@ -1,0 +1,13 @@
+name: Usage question or feature request
+description: Ask about an analysis or suggest a capability
+body:
+  - type: textarea
+    attributes:
+      label: Analysis goal
+      description: Which biological question are you trying to answer?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Data and workflow
+      description: Include the platform, panel size, approximate cell count and outputs you have tried.

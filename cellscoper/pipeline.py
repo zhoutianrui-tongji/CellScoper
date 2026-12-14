@@ -1,6 +1,7 @@
 from .runtime import _coerce_pos_int, _joblib_backend, _MAX_SAFE_BLAS_THREADS, _preferred_n_jobs, _replace_frame_columns, _replace_obs_columns
 from typing import Any, Callable, cast, Dict, List, Literal, Mapping, Optional, Tuple, Union
 import functools
+import json
 import logging as _logging
 import os
 import anndata as ad
@@ -1746,13 +1747,14 @@ def _run_pipeline_impl(
         ),
         "n_metaspots": int(adata1.n_obs),
         "n_metadomains": (
-            int(adata2.n_obs) if adata2 is not None else None
+            int(adata1.uns["module5_metadomain_clustering"]["n_metadomains"])
+            if adata2 is not None else None
         ),
     }
     output_guide_path = _write_output_guide(
         out_dir,
         counts=counts,
-        annotation_enabled=bool(run_annotation),
+        label_rule=json.loads(adata1.uns["evidence_annotation"])["label_rule"] if run_annotation else None,
         primary_data_product=str(
             (
                 written_outputs["final_csv"]
@@ -1866,7 +1868,6 @@ def _annotate_with_evidence(
     Returns (adata1, final_df, spot table). ``keep_only_final_label``: final_df gets only subcellular_annotation (what the
     cell table needs) and the MetaSpot table is returned for ``write_annotated_transcripts``; otherwise every annotation
     column goes on final_df and the third value is None."""
-    import json
 
     from .evidence_annotation import run_evidence_annotation
 
