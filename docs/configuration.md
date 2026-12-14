@@ -68,8 +68,7 @@ most `svd_sample_cells` (5000) cells, `max_rows_per_cell_for_svd` (256) transcri
 
 ## module3 (MetaSpots)
 Every cell side (nucleus, cytoplasm) is split into spatially connected MetaSpots by spatially constrained Ward
-clustering of its transcripts on standardised geometry + Module 2 features; MetaSpots never cross the nuclear boundary
-(2k-cell Xenium audit: nucleus/cytoplasm accuracy 0.896 -> 0.951 against mixed MetaSpots).
+clustering of its transcripts on standardised geometry + Module 2 features; MetaSpots never cross the nuclear boundary.
 - `target_sites_per_metaspot` (int): about one MetaSpot per this many distinct x-y sites. Default: `15`.
 - `min_metaspots_per_cell` / `max_metaspots_per_cell` (int): bounds of the per-cell MetaSpot count. Default: `20`, `1000`.
 - `use_z_location` (bool): with `z_location`, connectivity and clustering in 3D (one length scale); the MetaSpot count

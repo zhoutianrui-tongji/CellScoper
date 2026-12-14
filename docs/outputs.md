@@ -27,27 +27,33 @@ Under the default `lens_count` rule, the final, validated and exploratory column
 
 In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. Compare cells at matched RNA depth. The pair statistic measures spatial arrangement separately. See the [feature definitions](configuration.md#cell-x-structure-table).
 
+```python
+import pandas as pd
+
+features = pd.read_parquet("sample_out/cell_structure_features.parquet")
+print(
+    features.groupby(["kind", "feature", "in_nucleus"])["transcript_share"]
+    .mean()
+    .round(3)
+)
+```
+
 ## File index
 
-- `adata1.h5ad`: MetaSpot-level object. `obs`: `subcellular_annotation` (final label: a structure placed by the
-  annotation step, else `Nucleus`/`Cytosol`), `subcellular_annotation_support`
-  (`segmentation`, `validated` or `unvalidated`), `subcellular_annotation_validated`,
-  `subcellular_annotation_exploratory`,
-  `subcellular_annotation_placed` (every structure's best MetaSpot per cell, display only), the MetaDomain summary
-  `subcellular_annotation_domain`, per-structure `subcellular_score__*` / `subcellular_q__*`, `meta-domain` (-1 = background) and
-  `meta-domain_score`. `obsm`: `X_gene_embedding` and `X_lens` (LENS); `uns["metadomain_discovery"]`: side, nucleus
-  share, decoder gene profile, top genes and nucleus-boundary flag of each MetaDomain. With
-  `io.drop_embeddings: true` only `X_lens` is kept.
-- `adata2.h5ad`: MetaDomain-level object from M6 (counts and geometry summaries; background is the row `-1`).
-- `final_data.csv|parquet`: transcript-level results with `metaspot_in_cell`, `metaspot`, `meta-domain` and the
-  annotation columns.
-- `cell_structure_features.parquet`: the cell x structure table.
-- `evidence_annotation_report.json`: per-structure threshold, labelled MetaSpots, held-out marker enrichment with
-  confidence interval and whether the structure is supported in this dataset.
-- `effective_params.yaml`, `params_used.yaml`, `run_manifest.json`: exact effective configuration and
-  run/input/reference/code provenance.
-- `OUTPUT_GUIDE.md`: generated index of the outputs, including what each diagnostic figure shows.
-- `figures/01–09_*.png`: diagnostic figures for available steps (foreign-transcript removal, MetaSpots, gene embedding,
-  LENS training, LENS against gene-shuffled cells, MetaDomains, annotation validation, label share against RNA depth,
-  example cells). `intermediate_results/module5_lens_training.csv` holds the LENS training curve. A figure may be skipped if the sample lacks enough markers.
-- `intermediate_results/module3_metaspots_per_cell_hist.png`: MetaSpots per cell after segmentation.
+| File | Granularity | Key contents |
+| --- | --- | --- |
+| `adata1.h5ad` | MetaSpot | Annotations, `meta-domain` (`-1` = background), `X_gene_embedding`, `X_lens`, and `uns["metadomain_discovery"]`. |
+| `adata2.h5ad` | MetaDomain | Pooled domain counts and geometry summaries from M6 (`-1` = background). |
+| `final_data.csv` / `.parquet` | Transcript | Transcript coordinates with `metaspot_in_cell`, `metaspot`, `meta-domain`, and annotation columns. |
+| `cell_structure_features.parquet` | Cell × feature | Per-side `metaspot_share`, `transcript_share`, and pair `concentration` (`cell_structure_features`). |
+| `evidence_annotation_report.json` | Structure | `resolution.determinable` / `passed`, `label_rule`, `supported_structures`, and `lens_count.structures` marker tests. |
+| `OUTPUT_GUIDE.md` | Run summary | Generated index of run outputs and diagnostic figures. |
+| `figures/01–09_*.png` | Diagnostic plots | Per-step visual checks (spillover, MetaSpots, GE, LENS, MetaDomains, validation, depth bias, example cells). |
+| `effective_params.yaml` / `params_used.yaml` / `run_manifest.json` | Provenance | Resolved configuration and input, reference, and code hashes. |
+
+### Key fields inside `adata1.h5ad`
+
+- **`obs`**: `subcellular_annotation` (placed structure, else `Nucleus`/`Cytosol`), `subcellular_annotation_support` (`segmentation`, `validated`, or `unvalidated`), `subcellular_annotation_validated`, `subcellular_annotation_exploratory`, `subcellular_annotation_placed` (best MetaSpot per structure per cell, display only), `subcellular_annotation_domain`, per-structure `subcellular_score__*` / `subcellular_q__*`, and `meta-domain` / `meta-domain_score`.
+- **`obsm`**: `X_gene_embedding` and `X_lens` (with `io.drop_embeddings: true`, only `X_lens` is kept).
+- **`uns["metadomain_discovery"]`**: cell side, nucleus share, decoder gene profile, top genes, and nucleus-boundary flag of each MetaDomain.
+- **Diagnostics**: `intermediate_results/module5_lens_training.csv` holds the LENS training curve; `intermediate_results/module3_metaspots_per_cell_hist.png` shows MetaSpots per cell after segmentation. Figures without enough markers may be skipped.

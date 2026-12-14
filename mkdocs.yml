@@ -7,11 +7,21 @@ edit_uri: ""
 theme:
   name: material
   font: false
-  logo: brand/CellScoper-icon-dark-card.png
+  logo: brand/CellScoper-icon-header.svg
   favicon: brand/favicon.ico
   palette:
-    primary: custom
+    - scheme: default
+      primary: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      primary: custom
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
   features:
+    - navigation.instant
     - navigation.tabs
     - navigation.footer
     - navigation.top
@@ -37,3 +47,5 @@ markdown_extensions:
   - pymdownx.superfences
 extra_css:
   - guide.css
+extra_javascript:
+  - guide.js

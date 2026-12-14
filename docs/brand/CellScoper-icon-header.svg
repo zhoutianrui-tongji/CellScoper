@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <defs>
+    <clipPath id="header_clip">
+      <circle cx="51.0" cy="51.0" r="32.5"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#header_clip)">
+    <circle cx="51.0" cy="51.0" r="32.5" fill="#0F172A"/>
+    <path d="M 44.50 52.50 L -8.12 33.35 A 56.00 56.00 0 0 1 90.37 20.38 Z" fill="#3B82F6" stroke="#0F172A" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M 44.50 52.50 L 90.37 20.38 A 56.00 56.00 0 0 1 84.10 92.10 Z" fill="#FB7155" stroke="#0F172A" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M 44.50 52.50 L 84.10 92.10 A 56.00 56.00 0 0 1 8.50 95.40 Z" fill="#14B8A6" stroke="#0F172A" stroke-width="2.8" stroke-linejoin="round"/>
+    <path d="M 44.50 52.50 L 8.50 95.40 A 56.00 56.00 0 0 1 -8.12 33.35 Z" fill="#38BDF8" stroke="#0F172A" stroke-width="2.8" stroke-linejoin="round"/>
+    <circle cx="44.5" cy="52.5" r="11.2" fill="#0F172A"/>
+    <circle cx="44.5" cy="52.5" r="4.6" fill="#38BDF8"/>
+    <path d="M 26.98 39.80 A 26.50 26.50 0 0 1 44.14 25.40" fill="none" stroke="rgba(255,255,255,0.68)" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+  <circle cx="51.0" cy="51.0" r="36.0" fill="none" stroke="#F1F5F9" stroke-width="7.2"/>
+  <line x1="78.22" y1="78.22" x2="105.00" y2="105.00" stroke="#F1F5F9" stroke-width="10.2" stroke-linecap="round"/>
+  <line x1="83.00" y1="83.00" x2="88.50" y2="88.50" stroke="#2DD4BF" stroke-width="10.2" stroke-linecap="butt"/>
+</svg>

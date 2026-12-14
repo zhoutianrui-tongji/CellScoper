@@ -44,5 +44,3 @@ With the packaged `config/params.yaml` the pipeline runs these steps:
    co-localisation ratio (arrangement; compare groups with sum(`pair_obs`) / sum(`pair_exp`)).
 
 No subcellular gold label is used to train the representation or to find the MetaDomains.
-
-[Inspect the results](outputs.md)

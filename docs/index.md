@@ -10,17 +10,25 @@ title: CellScoper documentation
 <div markdown="1">
 <span class="eyebrow">Spatial transcriptomics &nbsp; / &nbsp; v1.0.0</span>
 
-# ![CellScoper](brand/CellScoper-logo-light.png) { #cellscoper }
+# ![CellScoper](brand/CellScoper-logo-light.svg#only-light)![CellScoper](brand/CellScoper-logo-dark.svg#only-dark) { #cellscoper }
 
 Discover subcellular domains from RNA positions, annotate known structures with reference markers, and measure their RNA share in each cell.
 
+<div class="intro-actions" markdown="1">
 [Get started](start.md){ .md-button .md-button--primary } [Explore the workflow →](workflow.md){ .md-button }
-
-</div>
-![Schematic of RNA positions grouped into subcellular domains](domains.svg)
 </div>
 
-[Explore 168,236 cells in a whole Atera section →](gallery.md)
+<div class="platform-tags">
+  <span>10x Xenium</span>
+  <span>CosMx</span>
+  <span>Atera</span>
+  <span>2D &amp; 3D coordinates</span>
+</div>
+
+</div>
+![Schematic of RNA positions grouped into subcellular domains](domains.svg#only-light){ .hero-diagram }
+![Schematic of RNA positions grouped into subcellular domains](domains-dark.svg#only-dark){ .hero-diagram }
+</div>
 
 ## From transcripts to results
 
@@ -34,7 +42,35 @@ Discover subcellular domains from RNA positions, annotate known structures with 
 
 </div>
 
-## Working with a whole section?
+## Quick start &amp; scale
 
-[Plan a large run](running.md) or [look up a parameter](configuration.md).
-For publication details, see the [software citation](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/CITATION.cff).
+<div class="quick-grid" markdown="1">
+<div class="quick-cli" markdown="1">
+
+```bash
+cellscoper \
+  --spatial examples/atera/spatial_transcripts.parquet \
+  --cell-boundaries examples/atera/cell_boundaries.parquet \
+  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
+  --out-dir sample_out
+```
+
+</div>
+<div class="scale-card" markdown="1">
+
+**Working with a whole section?**
+
+<div class="scale-metrics">
+  <div><strong>1,000 cells</strong><span>Minutes on a GPU</span></div>
+  <div><strong>168k cells</strong><span>479M RNAs on a 24 GB GPU</span></div>
+</div>
+
+<div class="scale-links" markdown="1">
+[Whole-section gallery](gallery.md)
+[Plan a large run](running.md)
+[Configuration](configuration.md)
+[Software citation](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/CITATION.cff)
+</div>
+
+</div>
+</div>

@@ -1,7 +1,7 @@
 <h1>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/CellScoper-logo-dark.png">
-    <img src="docs/brand/CellScoper-logo-light.png" alt="CellScoper" width="400">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/CellScoper-logo-dark.svg">
+    <img src="docs/brand/CellScoper-logo-light.svg" alt="CellScoper" width="400">
   </picture>
 </h1>
 

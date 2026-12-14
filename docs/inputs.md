@@ -2,6 +2,8 @@
 
 CellScoper expects three primary tabular inputs (CSV or Parquet), with required columns as below.
 
+10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. For CosMx or custom segmentations, rename the columns to the schema below.
+
 ## Transcripts table (`--spatial`)
 - Required columns: `cell_id`, `x_location`, `y_location`, `feature_name`
 - Meaning:
@@ -68,5 +70,3 @@ C002,205.0,125.0
 - Coordinates should be in the same reference frame for transcripts and boundaries.
 
 Only cells present in all three tables enter preprocessing. Check that identifiers match exactly, including suffixes and leading zeros. The rows above illustrate the format. Use a complete sample for discovery and annotation.
-
-[Run your sample](start.md#run-a-sample)

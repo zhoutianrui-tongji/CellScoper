@@ -55,3 +55,9 @@ docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" cellscop
 ```
 
 The image uses CPU-only PyTorch. For a full discovery run on a GPU, use the native installation above.
+
+## Troubleshooting
+
+- **PyTorch uses CPU only (`torch.cuda.is_available()` is `False`)**: reinstall the CUDA build matching your driver from [PyTorch](https://pytorch.org/get-started/locally/) inside `cellscoper-env`.
+- **Zero cells remain after preprocessing**: verify that `cell_id` values match identically across all three tables (check string vs. integer types, leading zeros, and sample suffixes).
+- **All MetaSpots have `meta-domain = -1`**: very small or shallow subsets may not pass split-half reproducibility; try a larger tissue region or more transcripts per cell.
