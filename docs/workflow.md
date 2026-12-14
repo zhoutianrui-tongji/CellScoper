@@ -2,7 +2,7 @@
 
 A **MetaSpot** is a connected patch within one cell. A **MetaDomain** groups MetaSpots with similar RNA patterns across cells. A **structure label** links a patch to a known structure using reference genes. The same patch can have a MetaDomain ID and a structure label.
 
-![CellScoperoverview](cellscoper_overview.png)
+![CellScoper overview](cellscoper_overview.png)
 
 From transcripts and segmentation masks to MetaSpots (a), label-free MetaSpot representations (b), reference-guided
 structure labels and reference-free MetaDomains (c), and the cell × structure table (d). All cells and plots are

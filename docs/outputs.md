@@ -15,7 +15,7 @@ print(spots.obs["subcellular_annotation_support"].value_counts())
 spots.file.close()
 ```
 
-Exclude background (`-1`) when counting domains. Domain IDs belong to a single run. Compare gene profiles and spatial patterns before linking domains across samples.
+Exclude background (`-1`) when counting domains. The generated run summary can include this background row. If every MetaSpot has ID `-1`, the run found no non-background domains. Domain IDs belong to a single run. Compare gene profiles and spatial patterns before linking domains across samples.
 
 ## Which labels have support?
 
@@ -45,7 +45,7 @@ In `cell_structure_features.parquet`, `transcript_share` measures the fraction o
 - `effective_params.yaml`, `params_used.yaml`, `run_manifest.json`: exact effective configuration and
   run/input/reference/code provenance.
 - `OUTPUT_GUIDE.md`: generated index of the outputs, including what each diagnostic figure shows.
-- `figures/01–09_*.png`: diagnostic figures of every step (foreign-transcript removal, MetaSpots, gene embedding,
+- `figures/01–09_*.png`: diagnostic figures for available steps (foreign-transcript removal, MetaSpots, gene embedding,
   LENS training, LENS against gene-shuffled cells, MetaDomains, annotation validation, label share against RNA depth,
-  example cells). `intermediate_results/module5_lens_training.csv` holds the LENS training curve.
+  example cells). `intermediate_results/module5_lens_training.csv` holds the LENS training curve. A figure may be skipped if the sample lacks enough markers.
 - `intermediate_results/module3_metaspots_per_cell_hist.png`: MetaSpots per cell after segmentation.
