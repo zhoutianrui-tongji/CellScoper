@@ -40,8 +40,8 @@ YAML.
 
 ## execution
 `profile: auto` routes from the realized MetaSpot count: `exact` up to `exact_max_metaspots` (200,000), `sampled` up to
-`sampled_max_metaspots` (2,000,000), `streaming` above (full Atera has ~32M MetaSpots). `streaming` skips full diagnostic
-tables and enables the partitioned final dataset (`io.write_partitioned_dataset`, `partition_rows` rows per part,
+`sampled_max_metaspots` (2,000,000), `streaming` above. `streaming` skips full diagnostic
+tables and supports an opt-in partitioned final dataset (`io.write_partitioned_dataset`, `partition_rows` rows per part,
 default 1,000,000). The plan is written to `intermediate_results/execution_plan.json` and `adata1.uns["execution_plan"]`.
 
 ## module1 (geometry)

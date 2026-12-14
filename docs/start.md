@@ -16,15 +16,19 @@ cellscoper --help
 
 The editable install reads the dependencies from [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). Check that PyTorch can see your GPU with `python -c "import torch; print(torch.cuda.is_available())"`.
 
+## Try the included data
+
+[Open the Atera tutorial](gallery.md#reproduce-the-figure) for a short CPU check and a 1,000-cell discovery run. No additional data download is required after cloning.
+
 ## Run a sample
 
-Supply your own [three input tables](inputs.md). The example uses CSV files in a local `sample/` directory. Replace each path with the corresponding CSV or Parquet file.
+Use the three included tables for the full 1,000-cell example or substitute your own [CSV or Parquet files](inputs.md).
 
 ```bash
 cellscoper \
-  --spatial sample/spatial_transcripts.csv \
-  --cell-boundaries sample/cell_boundaries.csv \
-  --nucleus-boundaries sample/nucleus_boundaries.csv \
+  --spatial examples/atera/spatial_transcripts.parquet \
+  --cell-boundaries examples/atera/cell_boundaries.parquet \
+  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
   --out-dir sample_out
 ```
 
@@ -35,3 +39,19 @@ Use a separate output directory for each sample. To change defaults, add `--conf
 Open `sample_out/OUTPUT_GUIDE.md` and check the cell and transcript totals. Inspect the figures in `sample_out/figures/` and the validation report before comparing structures.
 
 [Read the results →](outputs.md){ .md-button .md-button--primary }
+
+## CPU container
+
+Build from the checkout. The container reads and writes files under the mounted working directory. Use a separate output directory to keep each run independent.
+
+```bash
+docker build -t cellscoper:cpu .
+docker run --rm cellscoper:cpu --version
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/work" cellscoper:cpu \
+  --spatial examples/atera/spatial_transcripts.parquet \
+  --cell-boundaries examples/atera/cell_boundaries.parquet \
+  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
+  --out-dir container_out
+```
+
+The image uses CPU-only PyTorch. For a full discovery run on a GPU, use the native installation above.

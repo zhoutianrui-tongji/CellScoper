@@ -5,11 +5,23 @@
   </picture>
 </h1>
 
+[![Release](https://img.shields.io/github/v/release/zhoutianrui-tongji/CellScoper)](https://github.com/zhoutianrui-tongji/CellScoper/releases) [![License](https://img.shields.io/badge/license-MIT-0D9488)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%2B-1D4ED8)](pyproject.toml)
+
 [Documentation](https://zhoutianrui-tongji.github.io/CellScoper/) · [Installation](https://zhoutianrui-tongji.github.io/CellScoper/start/) · [Input tables](https://zhoutianrui-tongji.github.io/CellScoper/inputs/) · [Results](https://zhoutianrui-tongji.github.io/CellScoper/outputs/) · [Citation](CITATION.cff)
 
 CellScoper discovers subcellular domains from RNA positions in segmented cells. It learns recurring spatial patterns without reference labels, then uses marker genes to annotate known structures and checks those labels against held-out markers.
 
 The pipeline takes transcript coordinates, cell boundaries and nuclear boundaries. It has been used with 10x Xenium, Atera and CosMx data.
+
+## One cell, four views
+
+[![Atera breast cancer cell viewed as RNA positions, MetaSpots, discovered domains and structure labels](docs/atera-gallery.png)](docs/atera-gallery.png)
+
+In this 1,000-cell example, CellScoper found **three MetaDomains** and independently supported **four structure labels**. The cell shown was selected for domain diversity. [Run the notebook](examples/discovery.ipynb) or [explore the gallery](https://zhoutianrui-tongji.github.io/CellScoper/gallery/).
+
+*Derived from [10x Genomics Atera FFPE human breast cancer](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Sampling and processing](examples/README.md).*
+
+## Workflow
 
 ![CellScoper workflow from individual transcripts to per-cell structure measurements](docs/cellscoper_overview.png)
 
@@ -25,17 +37,21 @@ For installation instructions and a complete usage guide, see the [CellScoper do
 
 ## Quick start
 
-After [installation](https://zhoutianrui-tongji.github.io/CellScoper/start/), replace the paths below with your own [CSV or Parquet files](https://zhoutianrui-tongji.github.io/CellScoper/inputs/).
+After [installation](https://zhoutianrui-tongji.github.io/CellScoper/start/), run from the repository root. For a short CPU check, use the [32-cell notebook](examples/discovery.ipynb). The command below uses all 1,000 example cells. We recommend a CUDA GPU.
 
 ```bash
 cellscoper \
-  --spatial sample/spatial_transcripts.csv \
-  --cell-boundaries sample/cell_boundaries.csv \
-  --nucleus-boundaries sample/nucleus_boundaries.csv \
+  --spatial examples/atera/spatial_transcripts.parquet \
+  --cell-boundaries examples/atera/cell_boundaries.parquet \
+  --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
   --out-dir sample_out
 ```
 
 Open `sample_out/OUTPUT_GUIDE.md` for a summary of your run. The [results guide](https://zhoutianrui-tongji.github.io/CellScoper/outputs/) explains how to inspect domains, check marker support and compare RNA shares across cells.
+
+## Support
+
+[Open an issue](https://github.com/zhoutianrui-tongji/CellScoper/issues/new/choose) with your version, platform and a minimal example.
 
 ## Citation and license
 

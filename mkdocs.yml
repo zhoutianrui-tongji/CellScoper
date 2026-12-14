@@ -20,6 +20,7 @@ theme:
 nav:
   - Home: index.md
   - Get started: start.md
+  - Gallery: gallery.md
   - Input tables: inputs.md
   - How it works: workflow.md
   - Results: outputs.md
