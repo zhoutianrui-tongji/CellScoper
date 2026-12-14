@@ -7,8 +7,8 @@ edit_uri: ""
 theme:
   name: material
   font: false
-  logo: mark.svg
-  favicon: mark.svg
+  logo: brand/CellScoper-icon-dark-card.png
+  favicon: brand/favicon.ico
   palette:
     primary: custom
   features:

@@ -10,7 +10,7 @@ title: CellScoper documentation
 <div markdown="1">
 <span class="eyebrow">Spatial transcriptomics &nbsp; / &nbsp; v1.0.0</span>
 
-# CellScoper
+# ![CellScoper](brand/CellScoper-logo-light.png) { #cellscoper }
 
 Discover subcellular domains from RNA positions, annotate known structures with reference markers, and measure their RNA share in each cell.
 

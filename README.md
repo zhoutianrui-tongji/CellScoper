@@ -1,4 +1,9 @@
-# CellScoper
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/CellScoper-logo-dark.png">
+    <img src="docs/brand/CellScoper-logo-light.png" alt="CellScoper" width="400">
+  </picture>
+</h1>
 
 [Documentation](https://zhoutianrui-tongji.github.io/CellScoper/) · [Installation](https://zhoutianrui-tongji.github.io/CellScoper/start/) · [Input tables](https://zhoutianrui-tongji.github.io/CellScoper/inputs/) · [Results](https://zhoutianrui-tongji.github.io/CellScoper/outputs/) · [Citation](CITATION.cff)
 
