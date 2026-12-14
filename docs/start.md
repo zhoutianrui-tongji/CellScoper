@@ -7,14 +7,14 @@ Use Linux with Conda and Python 3.9 or newer. A CUDA GPU is recommended for LENS
 ```bash
 git clone https://github.com/zhoutianrui-tongji/CellScoper.git
 cd CellScoper
-conda create -n cellscoper-env python=3.9
+conda create -n cellscoper-env python=3.11
 conda activate cellscoper-env
 python -m pip install -e .
 cellscoper --version
 cellscoper --help
 ```
 
-The editable install reads the dependencies from [setup.py](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/setup.py). Check that PyTorch can see your GPU with `python -c "import torch; print(torch.cuda.is_available())"`.
+The editable install reads the dependencies from [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). Check that PyTorch can see your GPU with `python -c "import torch; print(torch.cuda.is_available())"`.
 
 ## Run a sample
 
