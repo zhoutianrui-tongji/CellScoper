@@ -13,13 +13,15 @@ CellScoper discovers subcellular domains from RNA positions in segmented cells. 
 
 The pipeline takes transcript coordinates, cell boundaries and nuclear boundaries. It has been used with 10x Xenium, Atera and CosMx data.
 
-## One cell, four views
+## Whole-section analysis
 
-[![Atera breast cancer cell viewed as RNA positions, MetaSpots, discovered domains and structure labels](docs/atera-gallery.png)](docs/atera-gallery.png)
+CellScoper mapped **479 million transcripts across 168,236 cells** in one human breast cancer section. The tissue map shows the share of each cell’s MetaSpots assigned to a domain. The close-ups compare reference-free domains and marker-based labels in the same 44 × 44 µm field.
 
-In this 1,000-cell example, CellScoper found **three MetaDomains** and independently supported **four structure labels**. The cell shown was selected for domain diversity. [Run the notebook](examples/discovery.ipynb) or [explore the gallery](https://zhoutianrui-tongji.github.io/CellScoper/gallery/).
+[![Atera breast cancer section and matched views of RNA domains and structure labels](docs/atera-section.png)](docs/atera-section.png)
 
-*Derived from [10x Genomics Atera FFPE human breast cancer](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Sampling and processing](examples/README.md).*
+[Explore the whole-section results and field selection](docs/gallery.md) · [Run a whole section](docs/running.md)
+
+*Derived from [10x Genomics Atera FFPE human breast cancer](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
 ## Workflow
 

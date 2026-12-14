@@ -18,11 +18,11 @@ The editable install reads the dependencies from [requirements.txt](https://gith
 
 ## Try the included data
 
-[Open the Atera tutorial](gallery.md#reproduce-the-figure) for a short CPU check and a 1,000-cell discovery run. No additional data download is required after cloning.
+[Open the Atera tutorial](gallery.md#try-the-smaller-tutorial) for a short CPU check and a 1,000-cell discovery run. No additional data download is required after cloning.
 
 ## Run a sample
 
-Use the three included tables for the full 1,000-cell example or substitute your own [CSV or Parquet files](inputs.md).
+Use the three included tables for the 1,000-cell teaching subset or substitute your own [CSV or Parquet files](inputs.md).
 
 ```bash
 cellscoper \

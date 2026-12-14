@@ -2,7 +2,7 @@
 
 ## Prepare a whole section
 
-Start with the [included tutorial](gallery.md) to verify your installation. For a full run, export the three [input tables](inputs.md) to `section/`. Keep cell IDs unique across fields of view and use one coordinate system for transcripts and both sets of polygons.
+Start with the [included tutorial](gallery.md#try-the-smaller-tutorial) to verify your installation. For a full run, export the three [input tables](inputs.md) to `section/`. Keep cell IDs unique across fields of view and use one coordinate system for transcripts and both sets of polygons.
 
 The [execution profile](configuration.md#execution) depends on the observed number of MetaSpots. On very large runs, `module5.lens_spots_per_epoch` limits how many randomly selected MetaSpots contribute to each training epoch. The full Atera run used the following overrides.
 
@@ -30,6 +30,8 @@ cellscoper --config section.yaml \
 3. For `streaming` with partitioned output enabled, check for both `manifest.json` and `_SUCCESS` under `final_data_dataset/`. Each cell stays in one partition. Read either the parts or the single transcript table to avoid double counting.
 
 The historical [10x Genomics Atera](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) run retained 168,236 cells and 479,345,287 transcripts. It used a 24 GB CUDA GPU, took about 7 h 13 min and peaked at 256 GiB of host memory. Use a representative subset to estimate your own resource needs.
+
+[Plot a whole-section map and local views](gallery.md#replot-the-whole-section).
 
 ## Resume a run
 

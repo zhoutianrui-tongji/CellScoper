@@ -1,43 +1,52 @@
-# Discover domains in breast cancer tissue
+# From a whole breast cancer section to individual RNA molecules
 
-The [example notebook](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/discovery.ipynb) follows the same RNA molecules through four views. The input comes from [10x Genomics Atera FFPE human breast cancer](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer). We selected 1,000 cells, retained two-dimensional coordinates and converted the tables to Parquet. The subset and derived figure are available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+CellScoper analyzed **168,236 cells** and **479,345,287 transcripts** in a single Atera FFPE human breast cancer section. The tissue map and both close-ups come from the same whole-section run.
 
-[![RNA positions, MetaSpots, MetaDomains and structure labels for cell jgglfclh-1](atera-gallery.png)](atera-gallery.png)
+[![Whole-section map of MetaSpot assignment and matched views of MetaDomains and reference labels](atera-section.png)](atera-section.png)
 
-**Cell jgglfclh-1** contains 3,909 retained transcripts. The solid line outlines the cell and the dotted line outlines its nucleus. Some points lie beyond the supplied polygon. Open the image for a larger view.
+**Left.** Each point marks the mean position of one cell’s boundary vertices. Color shows the fraction of its MetaSpots assigned to any non-background domain. Nuclear and cytoplasmic counts are pooled before division. The red ring marks the field center.
 
-- **RNA positions** show the retained transcripts after preprocessing.
-- **MetaSpots** group neighboring transcripts into local patches. Colors repeat.
-- **MetaDomains** show patterns learned across cells without reference labels. Gray marks background.
-- **Structure labels** use reference genes. The colors and names in this panel are independent of the domain IDs.
+**Middle and right.** Both panels show the same 10,760 transcripts from seven cells in a 44 × 44 µm field. Lines trace cell boundaries. The middle panel shows reference-free assignments, with background in gray. The right panel shows marker-based labels. Colors are specific to each panel.
 
-The notebook chooses a cell with the most distinct non-background domains, breaking ties by proximity to the 75th percentile of RNA depth and then by cell ID. The illustration favors visible domains. Use the full sample to assess frequency.
+## Whole-section results
 
-## Results across 1,000 cells
+Of 23,713,544 MetaSpots, 6,813,080 (28.7%) were assigned to a domain. The remaining 16,900,464 were background (`-1`). The table excludes that background row.
 
-Our default run retained 2,695,369 of 2,839,925 transcripts and formed 166,577 MetaSpots. Three domains accounted for 34,260 MetaSpots (20.6%). The other 132,317 were background.
+| MetaDomain | MetaSpots | Cells containing the domain |
+| --- | ---: | ---: |
+| MD 0 | 3,545,712 | 153,962 |
+| MD 1 | 1,807,853 | 115,194 |
+| MD 2 | 1,459,515 | 95,221 |
 
-| Domain | MetaSpots |
-| --- | ---: |
-| MD 0 | 6,423 |
-| MD 1 | 14,112 |
-| MD 2 | 13,725 |
+A cell can contain several domains. All three carried the nuclear-boundary flag in this run. Their RNA profiles track the nuclear–cytoplasmic contrast across the segmented boundary, so the count alone does not establish three distinct organelles.
 
-The separate `lens_count` marker test supported four labels in this sample: nuclear lamina, nuclear speckle, endoplasmic reticulum (ER) and outer mitochondrial membrane (OMM). A domain can span multiple labels. The [results guide](outputs.md) explains how to check support and read RNA shares.
+A separate `lens_count` test supported five reference labels across the section: nucleolus, nuclear lamina, nuclear speckle, endoplasmic reticulum (ER) and outer mitochondrial membrane (OMM). Nucleus and Cytosol are segmentation labels. See [how to read the results](outputs.md).
 
-## Reproduce the figure
+## How the field was chosen
 
-The figure was generated on Linux with Python 3.9.23, PyTorch 2.8.0 (CUDA 12.8) and these [direct dependency versions](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/gallery-constraints.txt). The constraints describe this run and do not pin transitive dependencies.
+We divided the section into 44 µm squares aligned to the coordinate origin and assigned cells to tiles by their boundary centers. Among occupied tiles we kept those with the median number of cell centers (six) and a summed cell transcript count within 5% of the median. We chose the eligible tile nearest the coordinate-wise median of all cell centers. Its center is (5,786, 3,278) µm. Transcripts from cells centered outside the tile can also appear in the field.
 
-Follow [installation](start.md#install-cellscoper), then run these commands from the repository root.
+The field illustrates local organization. All totals above use the entire analyzed section. The field selection uses cell density and RNA depth independently of domain assignments and marker labels.
+
+## Replot the whole section
+
+This figure uses archived whole-section results from the [10x Genomics Atera FFPE human breast cancer preview dataset](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The run retained annotated cells and gene probes with QV ≥ 20, used x, y and z transcript coordinates and projected the field onto x and y for display. The analysis used `lens_count` and a resolution threshold of 0.3.
+
+After [running the whole section](running.md), run the [plotting script](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/whole_section.py) from the repository root with the matching cell polygons.
+
+```bash
+python examples/whole_section.py section_out section/cell_boundaries.parquet section_out/atera-section.png
+```
+
+The script reads the per-cell table and the selected window of `final_data.parquet`. It checks the whole-section totals against the run manifest. The original input files and full results are separate from the teaching subset.
+
+## Try the smaller tutorial
+
+The [notebook](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/discovery.ipynb) uses a separate 2D subset for hands-on practice. After [installation](start.md#install-cellscoper), run from the checkout:
 
 ```bash
 python -m pip install jupyterlab
 jupyter lab examples/discovery.ipynb
 ```
 
-1. Select the kernel with CellScoper installed. Run all cells with `quick = True` to check the pipeline on 32 cells with two epochs. A result with only background is valid here.
-2. Set `quick = False` and run all cells again. This trains on the included 1,000 cells using package defaults. We used a 24 GB RTX 3090. GPU, numerical libraries and package versions can affect domain assignments and the selected cell.
-3. Open `examples/discovery_out/gallery.png`. Keep `run_manifest.json` and `params_used.yaml` alongside the image. To replot, set `run_cli = False` with the same mode.
-
-[Prepare your own tables](inputs.md) or [plan a whole-section run](running.md).
+Run with `quick = True` to check installation on 32 cells or `quick = False` to train on the 1,000 bundled cells. Domain IDs and label support belong to each run. The [subset environment](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/gallery-constraints.txt) records direct dependency versions for the tutorial only.
