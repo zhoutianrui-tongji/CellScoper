@@ -26,7 +26,7 @@ rna.head()
 
 ## Step 2 — Run CellScoper
 
-Run CellScoper from the repository root (a CUDA GPU runs 1,000 cells in a few minutes):
+Run CellScoper from the repository root after [installation](start.md):
 
 ```bash
 cellscoper \

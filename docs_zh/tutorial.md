@@ -3,7 +3,7 @@
 本教程以仓库自带的 **1,000 细胞 Atera 乳腺癌示例数据**（`examples/atera/`）为例，从原始空间坐标一路走到质控检验、单细胞四视图展示，并演示如何把结果整合回你已有的细胞类型注释或 Scanpy `AnnData` 分析中。
 
 !!! tip "交互式 Notebook 版本"
-    仓库自带可运行 Notebook [`examples/discovery.ipynb`](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/discovery.ipynb)（覆盖第 1–4 步，支持设置 `quick = True` 在 32 个细胞上用 CPU 几秒跑通）。
+    仓库自带可运行 Notebook [`examples/discovery.ipynb`](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/discovery.ipynb)（覆盖第 1–4 步，支持设置 `quick = True` 在 32 个细胞上用 CPU 验证安装）。
 
 ## 第 1 步：检查三张输入表
 
@@ -26,7 +26,7 @@ rna.head()
 
 ## 第 2 步：运行 CellScoper
 
-在仓库根目录执行以下命令（在 CUDA GPU 上跑完 1,000 个细胞只需几分钟）：
+[安装完成](start.md)后，在仓库根目录执行以下命令：
 
 ```bash
 cellscoper \

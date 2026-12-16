@@ -4,11 +4,16 @@ CellScoper 建议在 Linux、Conda 与 Python 3.9 及以上环境中运行。LEN
 
 ## 安装与运行
 
+在终端下载仓库，进入根目录后选择一种安装方式。
+
+```bash
+git clone https://github.com/zhoutianrui-tongji/CellScoper.git
+cd CellScoper
+```
+
 === "Conda（GPU，推荐）"
 
     ```bash
-    git clone https://github.com/zhoutianrui-tongji/CellScoper.git
-    cd CellScoper
     conda create -n cellscoper-env python=3.11
     conda activate cellscoper-env
     python -m pip install -e .
@@ -36,11 +41,11 @@ CellScoper 建议在 Linux、Conda 与 Python 3.9 及以上环境中运行。LEN
       --spatial examples/atera/spatial_transcripts.parquet \
       --cell-boundaries examples/atera/cell_boundaries.parquet \
       --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
-      --out-dir container_out
+      --out-dir sample_out
     ```
 
 !!! tip "内置示例免下载与 GPU 自检"
-    仓库 `examples/atera/` 已自带 1,000 细胞 Atera 示例数据。若只想用 CPU 几秒快速验证，可打开 [Atera 交互式教程](gallery.md#try-the-smaller-tutorial)（32 细胞模式）。运行前可用 `python -c "import torch; print(torch.cuda.is_available())"` 检查 PyTorch 是否已识别 GPU；完整依赖固定在 [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt)。
+    仓库 `examples/atera/` 已自带 1,000 细胞 Atera 示例数据。若只想用 CPU 验证安装，可打开 [Atera 交互式教程](gallery.md#try-the-smaller-tutorial)（32 细胞模式）。运行前可用 `python -c "import torch; print(torch.cuda.is_available())"` 检查 PyTorch 是否已识别 GPU；最低依赖版本见 [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt)，测试环境的版本见 [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt)。
 
 ## 检查运行结果
 

@@ -55,6 +55,8 @@ title: CellScoper 中文文档
 
 === "整张组织切片"
 
+    先按[大规模运行指南](running.md)准备 `section.yaml` 和输入表。
+
     ```bash
     cellscoper --config section.yaml \
       --spatial section/spatial_transcripts.parquet \
