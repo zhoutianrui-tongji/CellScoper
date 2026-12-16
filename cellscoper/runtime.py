@@ -94,14 +94,6 @@ _numba_threads_default = str(
         _numba_safe_threads,
     )
 )
-_scanpy_threads_default = str(
-    min(
-        _coerce_pos_int(os.environ.get("SCANPY_N_JOBS"))
-        or _coerce_pos_int(_runtime_cfg_threads.get("scanpy_n_jobs"))
-        or 4,
-        int(_numba_threads_default),
-    )
-)
 _THREAD_ENV_DEFAULTS = {
     # These must be assigned before importing numpy/scipy.  ``setdefault``
     # previously preserved a user's inherited OPENBLAS_NUM_THREADS value even
@@ -120,11 +112,10 @@ _THREAD_ENV_DEFAULTS = {
     # os.cpu_count() can exhaust OpenBLAS' thread-metadata table even though
     # OPENBLAS_NUM_THREADS itself is 1.
     "NUMBA_NUM_THREADS": _numba_threads_default,
-    "SCANPY_N_JOBS": _scanpy_threads_default,
 }
 for _k, _v in _THREAD_ENV_DEFAULTS.items():
     os.environ[_k] = str(_v)
-del _THREAD_ENV_DEFAULTS, _k, _v, _cpu, _threads_default, _fallback_threads, _yaml_threads, _runtime_cfg_threads, _outer_jobs, _threaded_outer_parallelism, _numba_safe_threads, _numba_threads_default, _scanpy_threads_default
+del _THREAD_ENV_DEFAULTS, _k, _v, _cpu, _threads_default, _fallback_threads, _yaml_threads, _runtime_cfg_threads, _outer_jobs, _threaded_outer_parallelism, _numba_safe_threads, _numba_threads_default
 
 from sklearn.neighbors import KDTree
 import anndata as ad
@@ -143,11 +134,7 @@ def _kdtree_query(points: np.ndarray, k: int) -> Tuple[np.ndarray, np.ndarray]:
     leaf = max(20, min(64, n // 10 if n >= 100 else 20))
     # breadth_first/sort_results improve determinism; avoid dualtree for small n
     kdt = KDTree(points, leaf_size=leaf)
-    try:
-        dist, ind = kdt.query(points, k=k, return_distance=True, breadth_first=True, sort_results=True)
-    except TypeError:
-        # Fallback for older sklearn without options
-        dist, ind = kdt.query(points, k=k)
+    dist, ind = kdt.query(points, k=k, return_distance=True, breadth_first=True, sort_results=True)
     ind = np.asarray(ind)
     if ind.dtype != np.int64:
         ind = ind.astype(np.int64, copy=False)
@@ -356,8 +343,7 @@ def _cluster_chunk_size(configured: Optional[int] = None) -> int:
     """Chunk size for per-cell parallel loops.
 
     Env: CELLSCOPER_CLUSTER_CHUNK (int)
-    Config: module3.parallel_chunk_cells (with module2's legacy setting as a
-    fallback when called outside the pipeline).
+    Config: ``configured``, else module3.parallel_chunk_cells, else 512.
     Smaller chunks reduce peak memory (fewer simultaneous process payloads)
     at the cost of higher scheduler overhead.
     """
@@ -379,17 +365,9 @@ def _cluster_chunk_size(configured: Optional[int] = None) -> int:
         cfg_v = m3.get("parallel_chunk_cells")
         if cfg_v is not None:
             return max(16, min(4096, int(cfg_v)))
-        m2 = cfg.get("module2", {}) or {}
-        cfg_v = m2.get("parallel_chunk_cells")
-        if cfg_v is not None:
-            return max(16, min(4096, int(cfg_v)))
     except Exception:
         pass
-    try:
-        v = int(os.environ.get("CELLSCOPER_CLUSTER_CHUNK", "512"))
-        return max(128, min(4096, v))
-    except Exception:
-        return 256
+    return 512
 
 def _coerce_bool_series(values: pd.Series, default: bool = True) -> pd.Series:
     """Parse bool-like values, including categorical "True"/"False" strings."""

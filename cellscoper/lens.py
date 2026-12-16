@@ -7,10 +7,9 @@ MetaSpot's transcripts (every copy of a hidden gene, also in the context) and pr
 
     log p(gene | MetaSpot) = log B[cell side, gene] + W[gene] . z + b[gene]   (softmax over the vocabulary)
 
-B is the background composition. With ``background="own"`` (the pipeline default, ``module5.lens_background``) it is the cell side's own composition
-without this MetaSpot, shrunk towards the cell side's rank-20 NMF profile by OWN_BACKGROUND_PSEUDOCOUNT counts,
-so z only explains where the MetaSpot deviates from its own cell: structure, not cell type. ``background="learned"``
-uses a learnt mixture of the own composition, the NMF profile and the global composition. b[gene] is one offset per
+B is the background composition: the cell side's own composition without this MetaSpot, shrunk towards the cell
+side's rank-20 NMF profile by OWN_BACKGROUND_PSEUDOCOUNT counts, so z only explains where the MetaSpot deviates from
+its own cell: structure, not cell type. b[gene] is one offset per
 gene shared by all MetaSpots. Gene tokens are the frozen multiscale spatial gene embedding. 10% of cells are held
 out for early stopping on the masked log-likelihood gain over B alone (nats per masked transcript), a
 label-free score. z is centred per cell side, as the spatial gene embedding is.
@@ -37,9 +36,8 @@ MAX_LEN, D, Z_DIM, MASK_P, CONTEXT_NN, RANK = 32, 96, 32, 0.25, 14.0, 20
 GPU_TABLE_MAX_BYTES = 4 * 2**30
 PREPARE_BATCHES = 128  # training batches announced to the token source at a time
 NMF_FIT_MAX = 20000  # cell sides; more are projected onto factors fitted on a sample of this many
-LENS_BACKGROUNDS = ("learned", "own")
-# background="own": pseudo-counts of the cell side's low-rank profile added to its own counts, so genes the cell side has not
-# shown elsewhere keep a small probability
+# Pseudo-counts of the cell side's low-rank profile added to its own counts in B, so genes the cell side has not shown
+# elsewhere keep a small probability
 OWN_BACKGROUND_PSEUDOCOUNT = 10.0
 
 
@@ -127,8 +125,6 @@ def lens_embedding(
     log=None,
     n_jobs: int = 1,
     null_cells: int = 0,
-    background: str = "learned",
-    absolute_position: bool = True,
 ) -> Tuple[np.ndarray, dict]:
     """(MetaSpot x 32 LENS embedding aligned to ``metaspot_names``, centred per cell side; diagnostics).
 
@@ -143,39 +139,36 @@ def lens_embedding(
     (positions kept), giving the null of any read-out through W: diagnostics ``null_spots`` (rows of ``metaspot_names``)
     and ``null_z``, processed as the real z. The real z is unaffected.
 
-    ``background`` sets B: "learned" (the mixture above) or "own" = the cell side's own counts without this MetaSpot plus
-    OWN_BACKGROUND_PSEUDOCOUNT pseudo-counts of its low-rank profile, with no global part. With "own", composition that
-    differs between cells is already in B, so z and W only learn where a MetaSpot departs from its own cell; with genes
-    shuffled within cells, W no longer ranks held-out reference genes (with "learned" it still does).
+    Composition that differs between cells is already in B, so z and W only learn where a MetaSpot departs from its
+    own cell; with genes shuffled within cells, W no longer ranks held-out reference genes.
 
-    ``absolute_position=False`` gives every transcript the same d_nuc_norm / d_cell_norm (.5): tokens keep the nucleus flag
-    and their position relative to the MetaSpot, but not where in the cell they sit. With the own background the radial
-    position otherwise dominates z in simulations; held-out labels on real data are unchanged.
-
+    Tokens carry the nucleus flag and their position relative to the MetaSpot, not where in the cell they sit: the
+    radial position would otherwise dominate z.
     """
-    if background not in LENS_BACKGROUNDS:
-        raise ValueError(f"LENS background must be one of {LENS_BACKGROUNDS}, got {background!r}")
     say = log or (lambda *_: None)
     t0 = time.time()
     rng = np.random.default_rng(seed)
 
     # ---------- data: transcripts ordered by MetaSpot ----------
     names = pd.Index(metaspot_names).astype(str)
-    spot_all = pd.Categorical(point_df[metaspot_col].astype(str), categories=names).codes.astype(np.int64)
+    spot_codes, spot_names = _codes_and_names(point_df[metaspot_col])
+    spot_all = np.where(spot_codes >= 0, names.get_indexer(spot_names)[spot_codes], -1).astype(np.int64)
+    del spot_codes
     rows = np.flatnonzero(spot_all >= 0)
     rows = rows[np.argsort(spot_all[rows], kind="stable")]
     spot_of = spot_all[rows]
-    cells, cell_names = pd.factorize(point_df["cell_id"].astype(str).to_numpy()[rows])
-    gene_codes, genes = pd.factorize(point_df["feature_name"].astype(str).to_numpy()[rows])
+    # 编号按 rows 中首次出现的顺序，与对整列文字做 factorize 相同
+    cells, cell_names = _factorize_rows(point_df["cell_id"], rows)
+    gene_codes, genes = _factorize_rows(point_df["feature_name"], rows)
     axes = ["x_location", "y_location"]
     if "z_location" in point_df.columns and point_df["z_location"].notna().all():
         axes.append("z_location")
     xyz = np.zeros((len(rows), 3))
     xyz[:, :len(axes)] = point_df[axes].to_numpy(np.float64)[rows]
     side = point_df["in_nucleus"].to_numpy(bool)[rows]
-    geo = [point_df[c].to_numpy(np.float32)[rows] if absolute_position and c in point_df.columns
-           else np.full(len(rows), 0.5, np.float32) for c in ("d_nuc_norm", "d_cell_norm")]
-    pos = np.nan_to_num(np.column_stack(geo + [side]).astype(np.float32), nan=0.5)
+    # 位置特征：两列常数 0.5（占住径向位置的输入宽度，网络初始化因此不变）+ 核/质标记
+    geo = [np.full(len(rows), 0.5, np.float32)] * 2
+    pos = np.column_stack(geo + [side]).astype(np.float32)
     n_rows = len(rows)
     del spot_all, rows, geo  # 以下这些每条转录本一行的中间数组用完就释放：全量 Atera 每个都有几 GB
 
@@ -211,14 +204,32 @@ def lens_embedding(
     Z, diag = fit_lens(
         tokens, spot_cell=spot_cell, spot_key=spot_key, n_cells=len(cell_names), C=C, E0=E0, rng=rng, max_epochs=max_epochs,
         patience=patience, spots_per_epoch=spots_per_epoch, patience_units=patience_units, max_units=max_units,
-        batch_size=batch_size, lr=lr, seed=seed, device=device, log=log, null_cells=null_cells, background=background, t0=t0)
+        batch_size=batch_size, lr=lr, seed=seed, device=device, log=log, null_cells=null_cells, t0=t0)
     out = np.zeros((len(names), Z_DIM), np.float32)
     out[present] = Z
     heldout_spot_gain = np.full(len(names), np.nan, np.float32)
     heldout_spot_gain[present] = diag["heldout_spot_gain"]
     diag.update(heldout_spot_gain=heldout_spot_gain, null_spots=present[diag["null_spots"]],
-                gene_names=np.asarray(genes[vocab]).astype(str), absolute_position=bool(absolute_position))
+                gene_names=np.asarray(genes[vocab]).astype(str))
     return out, diag
+
+
+def _codes_and_names(column: pd.Series) -> Tuple[np.ndarray, pd.Index]:
+    """(integer code per row, names as text) of a column, without making one string per row of a categorical."""
+    if isinstance(column.dtype, pd.CategoricalDtype):
+        return column.cat.codes.to_numpy(), column.cat.categories.astype(str)
+    codes, uniques = pd.factorize(column.astype(str).to_numpy())
+    return codes, pd.Index(uniques).astype(str)
+
+
+def _factorize_rows(column: pd.Series, rows: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """``pd.factorize(column.astype(str).to_numpy()[rows])`` computed on integer codes (column without missing values)."""
+    codes, names = _codes_and_names(column)
+    codes = codes[rows]
+    if (codes < 0).any():
+        raise ValueError(f"{column.name} has missing values in MetaSpot transcripts")
+    local, first = pd.factorize(codes)
+    return local, names.to_numpy()[first]
 
 
 def lens_vocabulary(counts: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
@@ -328,7 +339,7 @@ class _MemoryTokens:
 
 def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np.ndarray, rng, max_epochs: int, patience: int,
              spots_per_epoch: int, patience_units: int, max_units: int, batch_size: int, lr: float, seed: int, device: str,
-             log, null_cells: int, background: str, t0: float) -> Tuple[np.ndarray, dict]:
+             log, null_cells: int, t0: float) -> Tuple[np.ndarray, dict]:
     """Train LENS on a token source (``_MemoryTokens`` or ``sharded_pipeline.DiskTokens``) and encode every MetaSpot. ``spot_cell``,
     ``spot_key``: cell and cell side per MetaSpot; ``C``: cell side x vocabulary counts; ``E0``: ``gene_tokens``."""
     import torch
@@ -345,9 +356,8 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
     S, V = tokens.n_spots, C.shape[1]
     n_pos = tokens.n_pos_columns + 4  # + position relative to the MetaSpot centroid + context flag
 
-    # background compositions per cell side: own counts, rank-20 NMF profile, global
+    # background per cell side: own counts and rank-20 NMF profile
     n_key = np.asarray(C.sum(1), np.float32).ravel()
-    glob = np.asarray(C.sum(0)).ravel() / C.sum()
     Fq = csr_matrix(C.multiply(1 / np.maximum(n_key, 1)[:, None]), dtype=np.float32)
     nmf = NMF(min(RANK, *Fq.shape), init="nndsvda", max_iter=300, random_state=0)
     if Fq.shape[0] <= NMF_FIT_MAX:
@@ -368,7 +378,6 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
             self.attn = nn.Linear(D, D)
             self.to_z = nn.Sequential(nn.LayerNorm(D), nn.Linear(D, Z_DIM))
             self.W = nn.Linear(Z_DIM, V)  # decoder: gene g's log-enrichment at a MetaSpot = W_g . z + b_g
-            self.mix3 = nn.Parameter(torch.zeros(3))  # softmax weights of own, low-rank, global background
 
         def forward(self, g, p, visible):
             h = self.enc(self.gene(g) + self.pos(p), src_key_padding_mask=~visible)
@@ -384,7 +393,7 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
     # full Atera: ~325M nonzeros (2.6 GB); larger matrices stay in host memory and each batch copies its rows over
     own_dev = dev if C.nnz * 8 <= GPU_TABLE_MAX_BYTES else torch.device("cpu")
     crow_t, col_t, val_t = (torch.from_numpy(a).to(own_dev) for a in (C.indptr.astype(np.int64), C.indices.astype(np.int32), C.data))
-    nkey_t, glob_t = T(n_key), T(glob.astype(np.float32))
+    nkey_t = T(n_key)
     Wn_t, Hn_t = T(Wn.astype(np.float32)), T(nmf.components_.astype(np.float32))
     own_tok = is_ctx_t == 0
 
@@ -420,13 +429,8 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
         Cb = counts(keys, int(nnz_h[keys_h].sum())) - own
         prof = (Wn_t[keys] @ Hn_t).clamp(min=0)
         prof = prof / prof.sum(1, keepdim=True).clamp(min=1e-12)
-        w3 = torch.softmax(model.mix3, 0)
-        if background == "own":
-            logB = torch.log((Cb + OWN_BACKGROUND_PSEUDOCOUNT * prof)
-                             / ((nkey_t[keys] - own.sum(1)).clamp(min=0) + OWN_BACKGROUND_PSEUDOCOUNT).unsqueeze(1) + 1e-9)
-        else:
-            logB = torch.log(w3[0] * Cb / (nkey_t[keys] - own.sum(1)).clamp(min=1).unsqueeze(1) + w3[1] * prof
-                             + w3[2] * glob_t + 1e-9)
+        logB = torch.log((Cb + OWN_BACKGROUND_PSEUDOCOUNT * prof)
+                         / ((nkey_t[keys] - own.sum(1)).clamp(min=0) + OWN_BACKGROUND_PSEUDOCOUNT).unsqueeze(1) + 1e-9)
         # 可见基因不会是答案：从背景里去掉（被遮住的基因所有拷贝都被遮住）
         vis = valid & ~hidden
         seen = torch.zeros(len(spots), V + 1, device=dev).scatter_(1, g.masked_fill(~vis, V), 1.0)[:, :V] > 0
@@ -537,7 +541,6 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
         tokens.use_null(r_null)
         null_spots, null_z = spot_rows, encode(spot_rows)
     loadings = model.W.weight.detach().float().cpu().numpy()  # vocabulary x Z_DIM: gene g's log-enrichment at a MetaSpot = W_g . z
-    w3 = torch.softmax(model.mix3, 0).detach().cpu().numpy()
     del model, opt, best_state, crow_t, col_t, val_t
     if dev.type == "cuda":  # later modules run in the same process; free the cached GPU memory for other jobs
         torch.cuda.empty_cache()
@@ -546,8 +549,6 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
             "patience_epochs": int(patience), "max_epochs": int(max_epochs), "lr": float(lr), "batch_size": int(batch_size),
             "n_train_metaspots": int(len(train_spots)), "n_val_metaspots": int(len(val_spots)),
             "n_val_cells": int(hold.sum()),
-            "background": background,
-            "background_weights_own_lowrank_global": [float(x) for x in w3] if background == "learned" else [1.0, 0.0, 0.0],
             "vocabulary": int(V), "device": str(dev),
             "spots_per_epoch": int(spots_per_epoch),
             "gene_loadings": loadings,

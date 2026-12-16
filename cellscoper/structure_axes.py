@@ -121,7 +121,6 @@ class AxisData:
         self.spot_key = self.spot_cell * 2 + self.side.astype(int)
         self.seed, self.n_jobs = int(seed), int(n_jobs)
         self.k = smooth_neighbours(np.median(self.size[self.size > 0]), smooth_transcripts)
-        self.band = None  # 胞质 MetaSpot 的径向档（set_radial_bands）；None = 不去径向趋势
 
     @classmethod
     def from_spots(cls, size: np.ndarray, side: np.ndarray, centroid: np.ndarray, spot_cell: np.ndarray, sample: Mapping[str, np.ndarray],
@@ -136,17 +135,7 @@ class AxisData:
         self.spot_key = spot_cell * 2 + side.astype(int)
         self.seed, self.n_jobs = int(seed), int(n_jobs)
         self.k = smooth_neighbours(np.median(size[size > 0]), smooth_transcripts)
-        self.band = None
         return self
-
-    def set_radial_bands(self, radial: np.ndarray, n_bands: int) -> None:
-        """胞质 MetaSpot 按到细胞边界的归一化距离（``radial``，与 spot_names 对齐）分 ``n_bands`` 个等人数档。"""
-        r = np.asarray(radial, np.float64)
-        cyto = ~self.side
-        fill = np.nanmedian(r[cyto]) if np.isfinite(r[cyto]).any() else 0.5
-        r = np.where(np.isfinite(r), r, fill)
-        edges = np.quantile(r[cyto], np.linspace(0, 1, int(n_bands) + 1)[1:-1])
-        self.band = np.searchsorted(edges, r, side="right")
 
     def sample_transcripts(self, cells: np.ndarray) -> np.ndarray:
         return np.flatnonzero(np.isin(self.tx_cell, cells))
@@ -160,13 +149,8 @@ class AxisData:
         out[np.lexsort((rng.random(len(rows)), key))] = codes[np.argsort(key, kind="stable")]
         return out
 
-    def ge_blocks(self, rows: np.ndarray, gene_codes: np.ndarray, ge: Mapping[str, Any], drop_genes: Optional[np.ndarray] = None) -> list:
-        """Raw per-scale MetaSpot vectors from the transcripts ``rows``; genes flagged in ``drop_genes`` are not neighbours."""
-        present, (blocks,) = self.ge_blocks_many(rows, ge, [(gene_codes, drop_genes)])
-        return self.expand(present, blocks)
-
     def ge_blocks_many(self, rows: np.ndarray, ge: Mapping[str, Any], variants: Sequence[Tuple[np.ndarray, Optional[np.ndarray]]]):
-        """ge_blocks 的多变体版：variants = [(每行基因编号, 不作邻居的基因或 None), ...]。每个细胞的邻居对只找一次。
+        """按变体计算 MetaSpot 的各尺度向量：variants = [(每行基因编号, 不作邻居的基因或 None), ...]。每个细胞的邻居对只找一次。
         只算 ``rows`` 所在的 MetaSpot（内存不随全部数据增长）：返回 (这些 MetaSpot 的编号, [[每尺度数组] 每变体])，用 expand 放回全长。"""
         kept = pd.Index(self.gene_names).get_indexer(np.asarray(ge["genes"]).astype(str))
         has = [(kept >= 0) if drop is None else ((kept >= 0) & ~drop) for _, drop in variants]
@@ -231,11 +215,6 @@ def ge_read(
     return total_real, total_null, (total_whole if whole is not None else None)
 
 
-def centre_by_band(score: np.ndarray, band: np.ndarray) -> np.ndarray:
-    """每个径向档内减去该档均值：去掉细胞群体共有的由外到内趋势，只留同一径向位置上的差别。"""
-    n = int(band.max()) + 1 if band.size else 0
-    means = np.bincount(band, weights=score, minlength=n) / np.maximum(np.bincount(band, minlength=n), 1)
-    return score - means[band]
 
 
 def lens_direction(lens: Mapping[str, Any], markers: Sequence[str]) -> Optional[np.ndarray]:
@@ -323,10 +302,6 @@ def read_side(
         }
         if near_all is not None:
             out[name]["all"] = smooth_with(np.asarray(total_all), near_all)
-        if data.band is not None and not side:  # 真实、打乱、全部各自按自己的档均值居中
-            for key, rows in (("real", sampled), ("null", sampled), ("all", mask)):
-                if key in out[name]:
-                    out[name][key] = centre_by_band(out[name][key], data.band[rows])
     return out
 
 
@@ -440,32 +415,22 @@ def annotate(
     """Scores, labels and held-out report of every structure. ``inputs``: spot_names, and ge + ge_block and/or lens + z.
     ``axis_data`` in ``inputs`` (keyword arguments -> AxisData with the cells the LENS null covers) replaces ``transcripts``.
 
-    Returns one row per MetaSpot of ``spot_names``: label, per structure ``score__`` and ``q__``; and the report."""
-    source = str(options.get("evidence_axis_source", "auto")).lower()
+    Returns one row per MetaSpot of ``spot_names`` with per structure ``score__`` and ``q__``; and the report."""
+    # 分数读自基因嵌入 + LENS；LENS 不在时（只有单元测试这样调用）只读基因嵌入
     has_lens = inputs.get("lens") is not None and inputs.get("z") is not None and len(inputs["lens"].get("null_spots", ())) > 0
-    if source == "auto":
-        source = "ge+lens" if has_lens else "ge"
-    if source not in {"ge", "lens", "ge+lens"}:
-        raise ValueError("annotation.evidence_axis_source must be 'auto', 'ge', 'lens' or 'ge+lens'")
-    if "lens" in source and not has_lens:
-        raise ValueError(f"annotation.evidence_axis_source={source!r} needs the masked-transcript model with lens_null_cells > 0")
+    source = "ge+lens" if has_lens else "ge"
     ge, lens = inputs.get("ge"), inputs.get("lens")
-    if "ge" in source and ge is None:
-        raise ValueError(f"annotation.evidence_axis_source={source!r} needs the spatial gene embedding")
+    if ge is None:
+        raise ValueError("structure axes need the spatial gene embedding")
     settings = dict(seed=int(options.get("evidence_seed", 0)), n_jobs=n_jobs,
                     smooth_transcripts=float(options.get("evidence_axis_smooth_transcripts", AXIS_SMOOTH_TRANSCRIPTS)))
     if inputs.get("axis_data") is not None:
-        if "lens" not in source:
-            raise ValueError("sharded runs need annotation.evidence_axis_source with lens")
+        if not has_lens:
+            raise ValueError("sharded runs need the LENS model with lens_null_cells > 0")
         data = inputs["axis_data"](**settings)
     else:
         data = AxisData(transcripts, inputs["spot_names"], **settings)
     q = float(options.get("evidence_axis_q", 0.2))
-    radial_bands = int(options.get("evidence_axis_radial_bands", 0) or 0)
-    if radial_bands > 0:
-        if inputs.get("radial") is None:
-            raise ValueError("annotation.evidence_axis_radial_bands needs the MetaSpot distance to the cell edge (adata1.obs d_cell_norm_mean)")
-        data.set_radial_bands(inputs["radial"], radial_bands)
     rng = np.random.default_rng(int(options.get("evidence_seed", 0)))
     n_cells = int(data.spot_cell.max()) + 1
     max_cells = int(options.get("evidence_max_cells", 10000))
@@ -476,15 +441,12 @@ def annotate(
     else:
         cells = np.arange(n_cells)
     in_sample = np.isin(data.spot_cell, cells)
-    ge_real = ge_null = ge_all = None
-    if "ge" in source:
-        rows = data.sample_transcripts(cells)
-        present, (real_blocks, null_blocks) = data.ge_blocks_many(rows, ge, [(data.gene_codes[rows], None), (data.shuffled_genes(rows), None)])
-        ge_real, ge_null = data.expand(present, real_blocks), data.expand(present, null_blocks)
-        ge_all = _split_blocks(inputs["ge_block"], ge)
+    rows = data.sample_transcripts(cells)
+    present, (real_blocks, null_blocks) = data.ge_blocks_many(rows, ge, [(data.gene_codes[rows], None), (data.shuffled_genes(rows), None)])
+    ge_real, ge_null = data.expand(present, real_blocks), data.expand(present, null_blocks)
+    ge_all = _split_blocks(inputs["ge_block"], ge)
     z = None if inputs.get("z") is None else np.asarray(inputs["z"], np.float32)
     table = pd.DataFrame({"metaspot": data.names})
-    table["label"] = np.where(data.side, broad[True], broad[False])
     report: Dict[str, Dict[str, Any]] = {}
     for side, names in sides.items():
         mask = data.side == side
@@ -494,21 +456,18 @@ def annotate(
         scores = read_side(data, side, names, marker_sets, source, ge, ge_all, ge_real, ge_null, lens, z, in_sample,
                            weights=read_weights)
         labels, info = assign_labels(scores, q, broad[side], int(mask.sum()))
-        table.loc[mask, "label"] = labels
         for name in names:
             found = name in scores
-            used = int(np.isin(pd.Series(np.asarray(ge["genes"]).astype(str)).str.upper(), list(marker_sets.get(name, ()))).sum()) if ge is not None else (
-                int(np.isin(pd.Series(np.asarray(lens["gene_names"]).astype(str)).str.upper(), list(marker_sets.get(name, ()))).sum()))
+            used = int(np.isin(pd.Series(np.asarray(ge["genes"]).astype(str)).str.upper(), list(marker_sets.get(name, ()))).sum())
             table[f"score__{name}"] = table.get(f"score__{name}", np.nan)
             table[f"q__{name}"] = table.get(f"q__{name}", np.nan)
             if found:
                 table.loc[mask, f"score__{name}"] = scores[name]["all"]
                 table.loc[mask, f"q__{name}"] = info[name]["false_share"]
-            report[name] = {"marker_genes_used": used, "levels": {}, "level": "axis", "rank_level": "axis", "supported": False, "suggestive": False,
-                            "rank_supported": False, "detected": bool(found and info[name]["detected"]), "axis_threshold": info[name]["threshold"] if found else None,
+            report[name] = {"marker_genes_used": used, "levels": {}, "supported": False, "detected": bool(found and info[name]["detected"]), "axis_threshold": info[name]["threshold"] if found else None,
                             "axis_source": source, "axis_false_share_target": q, "units_called": int((labels == name).sum()),
                             "axis_weights": read_weights.get(name, {})}
-    if ge is not None and int(options.get("evidence_validation_folds", 5)) > 1:
+    if int(options.get("evidence_validation_folds", 5)) > 1:
         valid_cells = cells
         cap = int(options.get("evidence_axis_validation_cells", 3000))
         if cap > 0 and len(valid_cells) > cap:
@@ -521,6 +480,4 @@ def annotate(
         for name, v in res.items():
             report[name]["levels"] = {"axis": v}
             report[name]["supported"] = bool(v["supported"])
-            report[name]["rank_supported"] = bool(v["supported"])
-            report[name]["suggestive"] = bool(v["supported"] or (np.isfinite(v["ci_low"]) and v["ci_low"] > 1.0))
     return table, report

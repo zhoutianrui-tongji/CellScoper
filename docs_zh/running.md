@@ -4,15 +4,13 @@
 
 建议先跑通 [自带 1,000 细胞示例](gallery.md#try-the-smaller-tutorial) 确认环境无误。运行整张组织切片时，将三张 [输入表](inputs.md) 导出到 `section/` 目录，并确保所有视野间的 `cell_id` 全局唯一、转录本与边界多边形使用同一套坐标系。
 
-[运行档位（execution profile）](configuration.md#execution) 会根据实际切分出的 MetaSpot 数量自动选择。超大切片下，可以通过 `module5.lens_spots_per_epoch` 限定 LENS 每个训练轮次随机采样的 MetaSpot 上限，开启 `io.write_partitioned_dataset` 则按细胞对齐写出分片 Parquet 数据集。保存配置为 `section.yaml` 后执行：
+[运行档位（execution profile）](configuration.md#execution) 会根据实际切分出的 MetaSpot 数量自动选择。超大切片下，可以通过 `module5.lens_spots_per_epoch` 限定 LENS 每个训练轮次随机采样的 MetaSpot 上限。转录本超过 `execution.sharded_min_transcripts` 的 Parquet 输入会自动按整细胞分片运行。保存配置为 `section.yaml` 后执行：
 
 === "`section.yaml`"
 
     ```yaml
     module5:
       lens_spots_per_epoch: 1000000
-    io:
-      write_partitioned_dataset: true
     ```
 
 === "运行命令"
@@ -32,7 +30,7 @@
 
 1. 检查 `section_out/run_manifest.json` 中 `status` 是否为 `completed`，核对保留的转录本数和细胞数是否符合预期。
 2. 查看输出目录下的 `intermediate_results/execution_plan.json`（`exact`、`sampled` 或 `streaming`；超过 `execution.sharded_min_transcripts` 会自动启用全细胞分片流水线）。
-3. 启用 `streaming` 分片输出时，确认 `final_data_dataset/` 目录下同时存在 `manifest.json` 和 `_SUCCESS` 标记文件；每个细胞的所有转录本严格落在同一分片内，读取时只读分片目录或单表之一，避免重复计数。
+3. 分片运行把转录本写到 `final_data_dataset/`（不写 `final_data.parquet`），确认该目录下同时存在 `_manifest.json` 和 `_SUCCESS`；每个细胞的转录本落在同一个文件内，`pandas.read_parquet` 可直接读取整个目录。
 
 [查看全切片展示图与复现脚本 →](gallery.md#replot-the-whole-section)
 
@@ -47,6 +45,5 @@
 | 不保存中间检查点文件 | `--no-save-intermediate` |
 | 打印内部各步骤实时耗时 | `--internal-progress` |
 | 关闭输入文件前 5 行预览 | `--no-show-sample` |
-| 使用自定义参考注释表 | `--gold-data reference.csv` |
 
-各参数与变更指纹机制详见 [断点续跑策略](configuration.md#change-impact-and-resume) 与 [参考基因设置](configuration.md#reference)。
+变更指纹机制详见 [断点续跑](configuration.md#change-impact-and-resume)；自定义 [参考证据表](configuration.md#reference) 用 `annotation.evidence_table_file`。

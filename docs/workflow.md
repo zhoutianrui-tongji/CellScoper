@@ -22,19 +22,17 @@ With the packaged `config/params.yaml` the pipeline runs these steps:
 5. **M5** builds the MetaSpot representation and the MetaDomains. The representation has two parts: a spatial gene
    embedding (GE) learned from within-cell gene co-localisation, and LENS, a masked-transcript model that learns from
    hidden genes where each MetaSpot's RNA departs from its own cell side (`cellscoper/lens.py`; background = the cell
-   side's own RNA, `module5.lens_background: own`; no absolute radial position, `module5.lens_absolute_position: false`;
-   a CUDA GPU is recommended). **MetaDomains** are found from LENS without reference genes (`cellscoper/metadomain_discovery.py`):
+   side's own RNA, no absolute radial position; a CUDA GPU is recommended). **MetaDomains** are found from LENS without reference genes (`cellscoper/metadomain_discovery.py`):
    directions of the LENS embedding that real MetaSpots take far more often than gene-shuffled cells, found by
    density (HDBSCAN, nucleus and cytoplasm together) and kept when both halves of the cells show them. Their number
    comes from the data; other MetaSpots are background (`meta-domain = -1`). **M6** pools MetaDomains into `adata2`.
-6. **Annotation** (default `annotation.evidence_label_rule: evidence_table`, `cellscoper/evidence_table.py`) labels known
+6. **Annotation** (`cellscoper/evidence_table.py`) labels known
    structures using a bundled 20-study RNA localization evidence table (`src/rna_localization_evidence.tsv`). Each study is
    gated on its own in the LENS decoder against expression-matched random gene sets; MetaSpots where the structure-axis
    false-label estimate is at most `evidence_axis_q` form per-structure label layers (`subcellular_label__<structure>`,
-   which may overlap, as ER and Mitochondria do), and per-cell amounts follow `evidence_layer_amount` (`cell_signal` by
-   default). `subcellular_annotation` keeps one label per MetaSpot (lowest `q`), and held-out reference markers validate
-   every labelled structure. The v1.0.0 Otsu-threshold rule (`evidence_label_rule: lens_count`) and the earlier
-   structure-axis rule (`evidence_label_rule: axis`) remain available in [configuration](configuration.md#label-rule).
+   which may overlap, as ER and Mitochondria do), and each cell's amount comes from the share of the structure's
+   reference genes in its RNA. `subcellular_annotation` keeps one label per MetaSpot (lowest `q`), and held-out
+   reference markers validate every labelled structure. See the [label rule](configuration.md#label-rule).
 7. **Cell × structure table** (`cellscoper/cell_features.py`): writes `cell_structure_features.parquet` (per cell side,
    structure label and MetaDomain: labelled share of MetaSpots and transcripts, per-layer `layer_*_share`, pair
    co-localisation `concentration`, and `reference_coverage`) and `gene_structure_composition.parquet` (per gene, side,

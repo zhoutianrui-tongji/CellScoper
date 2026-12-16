@@ -3,57 +3,115 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project follows Semantic Versioning.
 
-## [Unreleased]
+## [1.1.0] - 2026-12-16
+
+Default labels differ from 1.0.0: annotation now uses the RNA localization evidence table (see Changed).
+
+### Added
+- Sections too large for memory run in shards of whole cells (`execution.sharded_min_transcripts`,
+  `execution.shard_max_transcripts`). Geometry, MetaSpots, MetaSpot vectors and output files are made shard by shard; the
+  foreign-transcript table, gene embedding, LENS, MetaDomains, thresholds and amount ranking use the whole section.
+  Labels equal those of an in-memory run. Stopped runs continue after the last finished step.
+- One label layer per structure, `subcellular_label__<structure>` (layers may overlap), in `final_data`; the cell x
+  structure table reports each layer as `layer_metaspot_share` and `layer_transcript_share`.
+- `cell_structure_features.parquet` has a `reference_coverage` column: the share of the cell side's RNA from genes of the
+  localization reference. Structure amounts are underestimated in cells whose RNA lies mostly outside it.
+- `requirements-tested.txt`: pinned versions of a tested environment.
+- A user guide in English and Chinese (`docs/`, `docs_zh/`), a 1,000-cell Atera example with tutorials (`examples/`),
+  `pyproject.toml` and a CPU `Dockerfile`.
 
 ### Changed
-- Cytoplasmic structure axes use only structure-specific evidence genes (`evidence_axis_specific_cytoplasm: true`).
-  With the shared genes, the ER and Mitochondria axes were almost the same direction.
-- Cytoplasmic label layers take their per-cell amount from a cell signal and their position from the structure score
-  (`evidence_layer_amount: cell_signal`, `evidence_amount_top_genes: 20`); `spatial` keeps the previous `q`-threshold
-  layers. Target shares are mapped by quantile interpolation from the positive `q`-layer distribution onto cells with
-  detected marker transcripts (and set to zero when no marker transcript is present), preventing zero-slot spread when a
-  dominant cell population lacks within-cell spatial contrast. Structures that fill a cell are no longer read as scarce
-  there when their RNA comes from reference genes.
-- The cell signal is the share of the structure's markers among the transcripts of reference genes
-  (`evidence_amount_signal: covered`; `top_genes` keeps the share after removing each cell's top genes), shrunk toward
-  the dataset share for cells with few transcripts (`evidence_amount_shrink: true`). The MetaSpot that crosses a cell's
-  share is labelled only when its midpoint lies within it (`evidence_amount_rounding: nearest`); always labelling it
-  labelled cells with few, large MetaSpots 7-9 percentage points more than deep cells. `evidence_amount_protect_q`
-  (default off) keeps strong `q`-layer MetaSpots labelled.
-- Nuclear label layers take their amount from the cell signal as well (`evidence_amount_nuclear: true`), so nuclear
-  amounts no longer rise with RNA depth; `false` keeps the `q`-threshold layers in the nucleus.
-- The default label rule is `evidence_label_rule: evidence_table`; set `lens_count` to keep the v1.0.0 labels.
+- Annotation (`cellscoper/evidence_table.py`): structures are gated per study of a bundled RNA localization evidence
+  table (`src/rna_localization_evidence.tsv`, 20 studies; `annotation.evidence_table_file` replaces it). A structure
+  needs at least two passing studies; nuclear structures drop genes with ER or mitochondrial evidence, and cytoplasmic
+  structure axes use only structure-specific genes (with shared genes the ER and Mitochondria axes were almost the same
+  direction). MetaSpots are placed by the structure score where the structure-axis false-label estimate is at most
+  `evidence_axis_q`; the lowest `q` wins where structures overlap.
+- The amount of each structure per cell side comes from a cell signal: the share of the structure's markers among the
+  transcripts of reference genes, shrunk toward the dataset share for cells with few transcripts, mapped by quantile
+  interpolation onto cells with detected marker transcripts (zero without any). The MetaSpot that crosses a cell's share
+  is labelled only when its midpoint lies within it; always labelling it labelled cells with few, large MetaSpots 7-9
+  percentage points more than deep cells. Nuclear amounts no longer rise with RNA depth, and structures that fill a cell
+  are no longer read as scarce there.
 - The mitochondrial structure is named `Mitochondria` (formerly `OMM`): its evidence covers outer-membrane, matrix and
-  whole-mitochondrion assays. Output columns follow (`subcellular_q__Mitochondria`, ...); reference and evidence tables
-  that use `OMM` are read as `Mitochondria`.
-- Mitochondrially encoded RNAs (`MT-*`, at least four measured) are added to the Mitochondria markers instead of replacing
-  them. Data without them are unaffected.
-- The resolution check gates on the symmetric cross-half within-cell nucleus vs cytoplasm classification accuracy (`evidence_min_resolution: 0.7`), avoiding dilution from unlocalized or low-count genes while keeping `nuclear_contrast` and `split_half_spearman` in the report. It reports `pass`, `fail` or `indeterminate`; a check that cannot be computed no longer counts as passed.
-- Bundled references use current HGNC symbols (HGNC 2026-11-27): 1,090 evidence-table rows, 61 extra markers, 235 APEX-seq
-  and 188 RNALocate human entries were renamed from previous symbols or aliases, which also joins the evidence of 201 genes
-  that the evidence table listed under two names. The published names stay in `source_gene`.
+  whole-mitochondrion assays. Output columns follow (`subcellular_q__Mitochondria`, ...); tables that use `OMM` are read
+  as `Mitochondria`.
+- Mitochondrially encoded RNAs (`MT-*`, at least four measured) are added to the Mitochondria markers. Data without them
+  are unaffected.
+- The resolution check gates on the symmetric cross-half within-cell nucleus vs cytoplasm classification accuracy
+  (`evidence_min_resolution: 0.7`), keeping `nuclear_contrast` and `split_half_spearman` in the report. It reports
+  `pass`, `fail` or `indeterminate`; a check that cannot be computed no longer counts as passed.
+- The evidence table uses current HGNC symbols (HGNC 2026-11-27): 1,090 rows were renamed from previous symbols or
+  aliases, which also joins the evidence of 201 genes listed under two names. The published names stay in `source_gene`.
 - Panel genes named by a previous symbol or an alias are matched to the reference (`cellscoper/gene_symbols.py`,
   `src/hgnc_symbol_map.tsv`); mitochondrially encoded genes only by their `MT-` names.
+- Diverging colour scales in the diagnostic figures use red for high and blue for low values.
+
+### Removed
+- Annotation keeps one rule, the evidence-table rule with cell-signal amounts. Removed: the `lens_count` and `axis`
+  label rules (`evidence_label_rule`, `evidence_amount_threshold`, `cellscoper/lens_count.py`), the alternative amount
+  options (`evidence_layer_amount`, `evidence_amount_top_genes`, `evidence_amount_signal`, `evidence_amount_shrink`,
+  `evidence_amount_rounding`, `evidence_amount_protect_q`, `evidence_amount_nuclear`), `evidence_axis_source`,
+  `evidence_axis_radial_bands`, `evidence_axis_specific_cytoplasm` and `annotation.method`. Configuration files that
+  still set one of them stop with an error naming it.
+- The RNALocate v3, APEX-seq and extra-marker reference tables (`cellscoper/reference.py`, `--gold-data`,
+  `evidence_marker_margin`, `apex_omm_*`, `rnalocate_*`); the evidence table is the only reference.
+- Output columns `subcellular_annotation_validated`, `subcellular_annotation_exploratory` (both equal to
+  `subcellular_annotation` under the evidence-table rule) and `subcellular_annotation_placed`;
+  `subcellular_annotation_support` takes the values `segmentation` and `validated`. `subcellular_annotation_domain` is
+  the most common final label of each MetaDomain side.
+- LENS and spatial gene embedding alternatives: `module5.lens_background` (LENS always predicts against the cell side's
+  own RNA), `module5.lens_absolute_position` (transcripts never carry their radial position) and
+  `module5.gene_embedding_scale` (the embedding is always multiscale). The function defaults of `lens_embedding` and
+  `metaspot_gene_embedding` used the removed alternatives; they now match the pipeline.
+- Geometry, local-composition and MetaSpot alternatives: `module1.include_directional` (directional features are always
+  computed), `module1.use_input_nucleus_flags` (nuclear membership always comes from the nucleus polygons),
+  `module1.boundary_distance` (always the nearest boundary vertex), `module2.bow_weight_mode`, `module2.use_tfidf`,
+  `module2.tf_norm`, `module2.idf_mode` (always Gaussian weights, term frequencies and `log1p` IDF),
+  `module2.svd_sample_cells` (the IDF sample is bounded by `max_svd_rows` / `max_rows_per_cell_for_svd`),
+  `module3.segmentation_geometry`, `module3.segmentation_spatial_share`, `module3.small_backend_cells` and
+  `module3.use_z_location` (z is used whenever it is complete and finite).
+- Output and resume alternatives: `io.final_format` and `io.write_csv_copy` (the transcript table is always
+  `final_data.parquet`; a failed Parquet write stops the run instead of falling back to CSV), `io.h5ad_compression` and
+  `module6.h5ad_compression_override` (always lzf), `io.lite_intermediate`, `io.write_intermediate_csv`,
+  `io.write_intermediate_parquet`, `io.write_diagnostic_tables`, `io.write_diagnostic_csv`, `io.write_diagnostic_parquet`,
+  `module6.save_shape_summary`, `io.drop_embeddings`, `io.final_keep_columns`, `io.provenance_hash_inputs` (inputs and
+  references are always hashed), `io.write_partitioned_dataset` and `execution.partition_rows` (in-memory runs write
+  one `final_data.parquet`; sharded runs keep `final_data_dataset/`), `io.resume_policy` and `--resume-policy` (resume
+  always reruns from the first changed stage; `--no-resume` and `--resume-from` remain), the execution-profile aliases
+  `full_batch`, `full-batch` and `large`, `runtime.scanpy_n_jobs` and `runtime.use_threadpoolctl` (threadpoolctl
+  limits are always applied). `adata1.uns["execution_plan"]` no longer has `partition_rows`, `partitioned_annotation`
+  and `full_diagnostics` (schema version 3).
+- Reading of checkpoints no current run writes: CSV intermediate tables, full Module 1-3 and Module 5 point tables, the
+  annotation checkpoint, the Module 3 audit table, shapely WKB polygon columns and precomputed composition columns.
+  Output directories written by earlier versions cannot be resumed and need a new run.
+- Copies of the raw inputs (`.spatial.parquet`, `.cell_boundaries.parquet`, `.nucleus_boundaries.parquet`): the inputs
+  are fingerprinted by content and read again when preprocessing has to be redone. The unused Module 2 model file
+  (`module2_local_composition.joblib`) is no longer written.
 
 ### Fixed
-- Diagnostic figures and the cell × structure table use the same structure-specific cytoplasmic markers as the labels
-  (`evidence_axis_specific_cytoplasm`); before, their ER and Mitochondria marker sets shared genes.
+- Resume: the run state records the fingerprint of a stage only once that stage has finished. A run stopped during the
+  build stage and then restarted with changed annotation settings annotated the build checkpoints of an earlier run.
+- Resume: a checkpoint is removed before it is written (also when intermediates are not written), so a failed or skipped
+  write no longer leaves the file of an earlier run to be read as this run's. The low-memory final write reads
+  `module5_final_data` only when this run wrote or reused it.
+- Resume: `--no-resume` no longer reuses the compact Module 3 membership or the late point table, and the membership is
+  no longer reused after a change to the source files that produce it.
+- Resuming the annotation from the final outputs drops the annotation columns of the earlier run first; a label layer the
+  new annotation does not produce was kept before.
+- A resumed run that reuses the Module 3 membership writes the `metaspot` column with the same type as a fresh run.
+- Resuming at the annotation stage no longer reads the input and preprocessed transcript tables, and the build stage no
+  longer returns a second copy of the transcript table.
+- Module 2 settings that are not numbers stop the run; they were silently replaced by built-in values, which also
+  differed from the packaged defaults.
+- Sharded runs delete the raw input shards only after all geometry steps are recorded, so a run stopped in between can
+  continue.
+- Diagnostic figures draw cell outlines correctly when boundary files list boundary pixels without contour order.
+- Diagnostic figures and the cell x structure table use the same structure-specific cytoplasmic markers as the labels.
 - The evidence table no longer contains MERFISH blank probes (30 rows, `BLANK-*`).
 - LENS uses bf16 only on GPUs that support it natively.
 - The documented reference sources and gene counts match the bundled marker table.
-
-### Added
-- `cell_structure_features.parquet` has a `reference_coverage` column: the share of the cell side's RNA from genes of the
-  localization reference. Structure amounts are underestimated in cells whose RNA lies mostly outside it.
-- `evidence_label_rule: evidence_table` (`cellscoper/evidence_table.py`): structures are gated per study of a bundled
-  RNA localization evidence table (`src/rna_localization_evidence.tsv`, 20 studies) and labelled where the structure-axis
-  false-label estimate is at most `evidence_axis_q`; the lowest `q` wins where structures overlap, nuclear axes use structure-specific
-  genes. `annotation.evidence_table_file` replaces the table. A structure needs at
-  least two passing studies; nuclear structures drop genes with ER or mitochondrial evidence.
-- The `evidence_table` rule also writes one label layer per structure, `subcellular_label__<structure>` (q at most
-  `evidence_axis_q` on the structure's side, layers may overlap), to `final_data`; the cell x structure table reports
-  each structure's layer as `layer_metaspot_share` and `layer_transcript_share`.
-- `requirements-tested.txt`: pinned versions of a tested environment.
+- The MetaDomain count in the run summary and `OUTPUT_GUIDE.md` no longer includes the background.
 
 ## [1.0.0] - 2026-11-18
 

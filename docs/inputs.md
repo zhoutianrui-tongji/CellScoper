@@ -10,7 +10,7 @@ CellScoper expects three primary tabular inputs (CSV or Parquet, auto-detected),
 - **Required columns**: `cell_id`, `x_location`, `y_location`, `feature_name`
 - **Optional columns**:
   - `z_location`: transcript height in the same unit as `x_location`/`y_location` (e.g. Xenium `transcripts.parquet`). When present, the spatial gene embedding finds neighbours in 3D.
-  - `overlaps_nucleus`: values `0/1` or `true/false`. By default nuclear membership is computed from nucleus polygons; required only with `module1.use_input_nucleus_flags: true`.
+  - `overlaps_nucleus`: values `0/1` or `true/false`. Optional and not used: nuclear membership is computed from nucleus polygons.
 
 ```csv
 cell_id,x_location,y_location,feature_name

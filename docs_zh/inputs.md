@@ -10,7 +10,7 @@ CellScoper 需要三张核心输入表（支持 CSV 或 Parquet，自动识别�
 - **必需列**：`cell_id`、`x_location`、`y_location`、`feature_name`
 - **可选列**：
   - `z_location`：Z 轴高度（与 x/y 同单位，如 Xenium `transcripts.parquet`）；提供该列时，空间基因嵌入会在三维邻域中统计共定位。
-  - `overlaps_nucleus`：取值 `0/1` 或 `true/false`。默认由细胞核多边形重新判断核内外归属，仅当设置 `module1.use_input_nucleus_flags: true` 时需要此列。
+  - `overlaps_nucleus`：取值 `0/1` 或 `true/false`。可选，不参与计算：核内外归属由细胞核多边形判断。
 
 ```csv
 cell_id,x_location,y_location,feature_name

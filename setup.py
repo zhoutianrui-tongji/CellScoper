@@ -5,9 +5,6 @@ import pathlib
 here = pathlib.Path(__file__).parent.resolve()
 _BUNDLED_FILES = (
 	(here / "config" / "params.yaml", "params.yaml"),
-	(here / "src" / "2019_CELL_APEXSeq.tsv", "2019_CELL_APEXSeq.tsv"),
-	(here / "src" / "RNALocateV3.txt", "RNALocateV3.txt"),
-	(here / "src" / "extra_reference_markers.tsv", "extra_reference_markers.tsv"),
 	(here / "src" / "rna_localization_evidence.tsv", "rna_localization_evidence.tsv"),
 	(here / "src" / "hgnc_symbol_map.tsv", "hgnc_symbol_map.tsv"),
 )

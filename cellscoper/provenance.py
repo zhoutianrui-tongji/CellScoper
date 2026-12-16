@@ -8,9 +8,8 @@ import os
 import subprocess
 import tempfile
 from datetime import datetime, timezone
-from typing import Any, Dict, Mapping, Optional, Union
+from typing import Any, Dict, Mapping, Optional
 
-import pandas as pd
 import yaml
 
 from .resource_paths import bundled_resource_path
@@ -29,6 +28,11 @@ def sha256_file(path: str, chunk_size: int = 8 * 1024 * 1024) -> str:
                 break
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def source_files_sha256(package_dir: str, names) -> Dict[str, str]:
+    """sha256 of each named source file of the package."""
+    return {name: sha256_file(os.path.join(package_dir, name)) for name in names}
 
 
 def sha256_mapping(payload: Mapping[str, Any]) -> str:
@@ -59,26 +63,6 @@ def file_provenance(
     if hash_content:
         record["sha256"] = sha256_file(absolute)
     return record
-
-
-def dataframe_provenance(frame: pd.DataFrame) -> Dict[str, Any]:
-    normalized = frame.copy()
-    normalized.columns = normalized.columns.astype(str)
-    row_hashes = pd.util.hash_pandas_object(
-        normalized,
-        index=True,
-        categorize=True,
-    ).to_numpy(dtype="uint64", copy=False)
-    digest = hashlib.sha256()
-    digest.update("\0".join(normalized.columns).encode("utf-8"))
-    digest.update(row_hashes.tobytes())
-    return {
-        "kind": "in_memory_dataframe",
-        "n_rows": int(len(normalized)),
-        "n_columns": int(normalized.shape[1]),
-        "columns": normalized.columns.tolist(),
-        "sha256": digest.hexdigest(),
-    }
 
 
 def source_tree_provenance(package_dir: str) -> Dict[str, Any]:
@@ -144,7 +128,6 @@ def build_input_provenance(
     spatial_path: str,
     cell_boundaries_path: str,
     nucleus_boundaries_path: str,
-    gold_data: Optional[Union[str, pd.DataFrame]] = None,
     hash_inputs: bool = True,
 ) -> Dict[str, Any]:
     inputs: Dict[str, Any] = {
@@ -161,37 +144,19 @@ def build_input_provenance(
             hash_content=hash_inputs,
         ),
     }
-    if isinstance(gold_data, str):
-        inputs["gold_data"] = file_provenance(
-            gold_data,
-            hash_content=hash_inputs,
-        )
-    elif isinstance(gold_data, pd.DataFrame):
-        inputs["gold_data"] = dataframe_provenance(gold_data)
-    elif gold_data is not None:
-        inputs["gold_data"] = dataframe_provenance(pd.DataFrame(gold_data))
-    else:
-        inputs["gold_data"] = None
     return inputs
 
 
-def bundled_reference_provenance(
-    package_dir: str,
-    *,
-    hash_content: bool = True,
-) -> Dict[str, Any]:
-    del package_dir  # kept for API compatibility
+def bundled_reference_provenance() -> Dict[str, Any]:
+    """Size and SHA-256 of the bundled reference tables (None when a table is missing)."""
     records: Dict[str, Any] = {}
     for name in (
-        "2019_CELL_APEXSeq.tsv",
-        "RNALocateV3.txt",
-        "extra_reference_markers.tsv",
         "rna_localization_evidence.tsv",
         "hgnc_symbol_map.tsv",
     ):
         path = bundled_resource_path(name)
         records[name] = (
-            file_provenance(path, hash_content=hash_content)
+            file_provenance(path, hash_content=True)
             if os.path.isfile(path)
             else None
         )

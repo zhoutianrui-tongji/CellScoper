@@ -35,8 +35,8 @@ class TooFewGenesError(ValueError):
 # (5k, 3D: ER 0.554 -> 0.569, Speckle 0.534 -> 0.547).
 PAIR_RADIUS_NN = 10.0
 NEIGHBOUR_RADIUS_NN = 14.0
-# gene_embedding_scale="multiscale" concatenates embeddings at MULTISCALE_NN (multiples of the nearest-neighbour
-# distance); the neighbourhood radius keeps the 14:10 ratio.
+# The embedding concatenates scales at MULTISCALE_NN (multiples of the nearest-neighbour distance); the
+# neighbourhood radius keeps the 14:10 ratio of NEIGHBOUR_RADIUS_NN to PAIR_RADIUS_NN.
 MULTISCALE_NN = (3.0, 7.0, 14.0)
 
 
@@ -225,7 +225,6 @@ def metaspot_gene_embedding(
     metaspot_col: str = "metaspot",
     pair_radius=None,
     neighbour_radius=None,
-    scale: str = "density",
     dim: int = 32,
     min_gene_count: int = 100,
     pseudo_count: float = 5.0,
@@ -240,13 +239,9 @@ def metaspot_gene_embedding(
     ``gene_vectors``, when a dict, receives what a later read-out needs: ``genes``, ``vectors`` (genes x all scales),
     ``scale_dims`` and ``neighbour_radii`` (one per scale).
 
-    Radii are in coordinate units; ``None`` or "auto" sets them from the data with ``scale``:
-    "density" = fixed multiples of the median nearest-neighbour distance; "multiscale" = embeddings at
-    ``MULTISCALE_NN`` concatenated (dim per scale), each block scaled to unit mean row norm.
+    Embeddings at ``MULTISCALE_NN`` are concatenated (dim per scale), each block scaled to unit mean row norm. Radii
+    are in coordinate units; ``None`` or "auto" sets them from the median nearest-neighbour distance of the data.
     """
-    scale = str(scale or "density").strip().lower()
-    if scale not in {"density", "multiscale"}:
-        raise ValueError("gene_embedding_scale must be 'density' or 'multiscale'")
     cells = pd.factorize(point_df["cell_id"].astype(str))[0]
     gene_codes, genes = pd.factorize(point_df["feature_name"].astype(str))
     # z, when the platform reports it, keeps transcripts above/below each other from counting as neighbours.
@@ -258,9 +253,7 @@ def metaspot_gene_embedding(
     # same physical radius worked best with z, a larger 3D radius matching the 2D
     # neighbour count was worse.
     nearest = median_nearest_neighbour_distance(cells, xy[:, :2], seed=seed)
-    multiples = [(PAIR_RADIUS_NN, NEIGHBOUR_RADIUS_NN)]
-    if scale == "multiscale":
-        multiples = [(m, m * NEIGHBOUR_RADIUS_NN / PAIR_RADIUS_NN) for m in MULTISCALE_NN]
+    multiples = [(m, m * NEIGHBOUR_RADIUS_NN / PAIR_RADIUS_NN) for m in MULTISCALE_NN]
     compartments = point_df["in_nucleus"].to_numpy(bool) if "in_nucleus" in point_df.columns else None
     part = np.zeros(len(cells), dtype=bool) if compartments is None else compartments
     spot = pd.Categorical(point_df[metaspot_col].astype(str), categories=pd.Index(metaspot_names).astype(str))

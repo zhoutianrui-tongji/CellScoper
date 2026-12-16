@@ -2,8 +2,6 @@ import os
 import pathlib
 import pandas as pd
 from typing import Iterable, Optional
-from shapely.geometry import Polygon
-from shapely import wkb
 
 
 def _is_parquet(path: str) -> bool:
@@ -158,30 +156,19 @@ def read_boundaries(path: str) -> pd.DataFrame:
     return df
 
 
-def ensure_dir(path: str) -> None:
-    os.makedirs(path, exist_ok=True)
-
-
 def save_checkpoint(df: pd.DataFrame, path: str) -> None:
-    # Convert shapely geometries to WKB hex for parquet compatibility.
-    # Avoid df.copy() to prevent duplicating large tables in memory.
-    for col in df.columns:
-        if col.endswith("_polygon"):
-            df[col] = df[col].apply(lambda g: wkb.dumps(g).hex() if g is not None else None)
-    df.to_parquet(path, index=False)
+    """Write ``df`` to ``path`` via a temporary file. The old file is removed first, so a failed write leaves no
+    checkpoint rather than the one of an earlier run."""
+    if os.path.exists(path):
+        os.remove(path)
+    temporary = f"{path}.tmp-{os.getpid()}"
+    try:
+        df.to_parquet(temporary, index=False)
+        os.replace(temporary, path)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
 
 
 def load_checkpoint(path: str) -> pd.DataFrame:
-    df = pd.read_parquet(path)
-    # Convert WKB hex back to shapely geometries where applicable
-    for col in df.columns:
-        if col.endswith("_polygon"):
-            def to_poly(val: Optional[str]) -> Optional[Polygon]:
-                if val is None or (isinstance(val, float) and pd.isna(val)):
-                    return None
-                try:
-                    return wkb.loads(bytes.fromhex(val))
-                except Exception:
-                    return None
-            df[col] = df[col].apply(to_poly)
-    return df
+    return pd.read_parquet(path)

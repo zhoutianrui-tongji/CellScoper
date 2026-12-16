@@ -19,10 +19,10 @@ spots.file.close()
 
 ## 哪些结构注释得到了参考支持？ { #which-labels-have-support }
 
-打开 `evidence_annotation_report.json`，在解读 `resolution.passed` 之前请先检查 `resolution.determinable` 与 `resolution.status`（`pass`、`fail` 或 `indeterminate`），并查看 `label_rule` 和 `supported_structures`。
+打开 `evidence_annotation_report.json`，在解读 `resolution.passed` 之前请先检查 `resolution.determinable` 与 `resolution.status`（`pass`、`fail` 或 `indeterminate`），并查看 `supported_structures`。
 
 !!! note "如何理解结构注释标签"
-    在默认的 `evidence_table`（以及 `lens_count`）规则下，`subcellular_annotation`、`subcellular_annotation_validated` 与 `subcellular_annotation_exploratory` 三列结果一致；同时每个结构还会输出可重叠的独立布尔图层 `subcellular_label__<structure>`。只有 `axis` 规则会给出不同的严格/宽松过滤列。未归入已知结构的区域标注为分割兜底标签 `Nucleus` 或 `Cytosol`——结构标签表示该局部区域富集相应结构的参考 RNA，并非物理测量得到的细胞器膜边界。
+    `subcellular_annotation` 每个 MetaSpot 只保留一个标签；每个结构还会输出独立布尔图层 `subcellular_label__<structure>`，图层之间可以重叠（见 [注释规则](configuration.md#label-rule)）。未归入已知结构的区域标注为分割兜底标签 `Nucleus` 或 `Cytosol`——结构标签表示该局部区域富集相应结构的参考 RNA，并非物理测量得到的细胞器膜边界。
 
 ## 每个细胞里各结构占多少 RNA？
 
@@ -45,17 +45,17 @@ print(
 | --- | --- | --- |
 | `adata1.h5ad` | MetaSpot | 结构注释、`meta-domain`（`-1` 为背景）、`X_gene_embedding`、`X_lens` 及 `uns["metadomain_discovery"]`。 |
 | `adata2.h5ad` | MetaDomain | M6 汇聚的各结构域计数与几何特征汇总（`-1` 为背景行）。 |
-| `final_data.csv` / `.parquet` | 转录本 | 每条转录本坐标对应的 `metaspot_in_cell`、`metaspot`、`meta-domain` 与全部注释列。 |
+| `final_data.parquet`（分片运行为 `final_data_dataset/`） | 转录本 | 每条转录本坐标对应的 `metaspot_in_cell`、`metaspot`、`meta-domain` 与全部注释列。 |
 | `cell_structure_features.parquet` | 细胞 × 特征 | 按细胞侧统计 `metaspot_share`、`transcript_share`、`layer_*_share`、`concentration` 与 `reference_coverage`。 |
 | `gene_structure_composition.parquet` | 基因 × 细胞侧 | 每个基因在核内外落入各个最终结构标签的转录本数和占比。 |
-| `evidence_annotation_report.json` | 结构 | `resolution`、`label_rule`、`supported_structures`、各结构阈值与留出基因检验结果。 |
+| `evidence_annotation_report.json` | 结构 | `resolution`、`supported_structures`、各结构阈值与留出基因检验结果。 |
 | `OUTPUT_GUIDE.md` | 运行索引 | 自动生成的运行摘要、统计数字与诊断图说明。 |
 | `figures/01–10_*.png` | 诊断图 | 分步质控图（溢出过滤、MetaSpots、GE、LENS 训练与信号、MetaDomains、验证、深度偏差、示例细胞、LENS RGB）。 |
 | `effective_params.yaml` / `params_used.yaml` / `run_manifest.json` | 溯源记录 | 实际生效配置以及输入数据、参考基因表和代码的哈希记录。 |
 
 ### `adata1.h5ad` 关键字段
 
-- **`obs`**：`subcellular_annotation`（单标签结果，未命中结构则为 `Nucleus`/`Cytosol`）、`subcellular_label__<structure>`（`evidence_table` 下的结构独立布尔层）、`subcellular_annotation_support`（`segmentation` / `validated` / `unvalidated`）、`subcellular_annotation_validated`、`subcellular_annotation_exploratory`、`subcellular_annotation_placed`（每结构在单细胞内得分最高的一块，仅作展示）、`subcellular_annotation_domain`、各结构连续分数与 q 值 `subcellular_score__*` / `subcellular_q__*`，以及 `meta-domain` / `meta-domain_score`。
-- **`obsm`**：`X_gene_embedding` 与 `X_lens`（若设置 `io.drop_embeddings: true` 则仅保留 `X_lens`）。
+- **`obs`**：`subcellular_annotation`（单标签结果，未命中结构则为 `Nucleus`/`Cytosol`）、`subcellular_label__<structure>`（各结构独立布尔层）、`subcellular_annotation_support`（`segmentation` / `validated`）、`subcellular_annotation_domain`（每个 MetaDomain 细胞侧最常见的最终标签）、各结构连续分数与 q 值 `subcellular_score__*` / `subcellular_q__*`，以及 `meta-domain` / `meta-domain_score`。
+- **`obsm`**：`X_gene_embedding` 与 `X_lens`（分片运行仅保留 `X_lens`）。
 - **`uns["metadomain_discovery"]`**：各 MetaDomain 所在细胞侧、核内占比、解码器基因谱、Top 基因及跨核边界标记。
 - **中间诊断文件**：`intermediate_results/module5_lens_training.csv` 记录 LENS 训练曲线；`intermediate_results/module3_metaspots_per_cell_hist.png` 展示分割后每细胞 MetaSpot 数量分布。若样本中缺乏足够参考基因，部分诊断图会跳过生成。
