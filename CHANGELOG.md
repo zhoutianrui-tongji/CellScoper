@@ -71,8 +71,8 @@ Default labels differ from 1.0.0: annotation now uses the RNA localization evide
   `module2.svd_sample_cells` (the IDF sample is bounded by `max_svd_rows` / `max_rows_per_cell_for_svd`),
   `module3.segmentation_geometry`, `module3.segmentation_spatial_share`, `module3.small_backend_cells` and
   `module3.use_z_location` (z is used whenever it is complete and finite).
-- Output and resume alternatives: `io.final_format` and `io.write_csv_copy` (the transcript table is always
-  `final_data.parquet`; a failed Parquet write stops the run instead of falling back to CSV), `io.h5ad_compression` and
+- Output and resume alternatives: `io.final_format` and `io.write_csv_copy` (transcript output always
+  uses Parquet; a failed Parquet write stops the run instead of falling back to CSV), `io.h5ad_compression` and
   `module6.h5ad_compression_override` (always lzf), `io.lite_intermediate`, `io.write_intermediate_csv`,
   `io.write_intermediate_parquet`, `io.write_diagnostic_tables`, `io.write_diagnostic_csv`, `io.write_diagnostic_parquet`,
   `module6.save_shape_summary`, `io.drop_embeddings`, `io.final_keep_columns`, `io.provenance_hash_inputs` (inputs and

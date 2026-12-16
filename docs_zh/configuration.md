@@ -11,7 +11,7 @@
 
 ## `io`（输入与输出） { #io }
 
-转录本表写为 `final_data.parquet`，AnnData 以 lzf 压缩写为 `.h5ad`；输入文件与内置参考表的 SHA-256 记录在 `run_manifest.json` 中。
+转录本表写为 `final_data.parquet`（分片运行写入 `final_data_dataset/`），AnnData 以 lzf 压缩写为 `.h5ad`；输入文件与内置参考表的 SHA-256 记录在 `run_manifest.json` 中。
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -33,7 +33,7 @@
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `remove_foreign_transcripts` | `true` | 滤除来自邻近细胞的边界溢出转录本（实测约占总转录本 5–6%）。 |
+| `remove_foreign_transcripts` | `true` | 滤除来自邻近细胞的边界溢出转录本。 |
 | `foreign_max_relative_expression` | `0.2` | 若某基因在当前细胞粗表达类群中的水平 ≤ 最高表达类群的 `0.2` 倍，则判定为外来转录本并过滤。 |
 | `winsor_perc_low` / `winsor_perc_high` | `1` / `99` | 几何特征极值缩尾百分位。 |
 
@@ -51,7 +51,8 @@
 | `min_metaspots_per_cell` / `max_metaspots_per_cell` | `20` / `1000` | 单细胞 MetaSpot 数上下限。 |
 | `n_segmentation_features` | `24` | 参与 Ward 聚类的最大方差特征数。 |
 | `min_segment_points` | `30` | 转录本数少于该值的细胞侧直接作为单个 MetaSpot。 |
-| `spatial_connectivity_k` / `_quantile` / `_factor` | `8` / `0.9` / `1.5` | 空间邻接图上限控制（k 近邻且不超过最邻近间距分位数的指定倍数）。 |
+| `spatial_connectivity_k` / `spatial_radius_quantile` / `spatial_radius_factor` | `8` / `0.9` / `1.5` | 空间邻接图上限控制（k 近邻且不超过最邻近间距分位数的指定倍数）。 |
+| `spatial_smoothing_iterations` / `spatial_smoothing_min_fraction` | `1` / `0.6` | 未使用约束聚类时的平滑轮数和更改标签所需的最低加权票数占比。 |
 | `spatial_min_component_size` | `5` | 小于该阈值的孤立碎片并入相邻区块。 |
 | `spatial_compactness` | `1.0` | Ward 聚类中空间坐标的权重。 |
 | `parallel_chunk_cells` / `parallel_n_jobs` / `sequential_cells` | `256` / `12` / `32` | 仅影响调度，不改变结果。 |
@@ -60,7 +61,7 @@
 
 ### MetaSpot 表征
 
-两部分均存入 `adata1.obsm`：空间基因嵌入 `X_gene_embedding`（`cellscoper/spatial_gene_embedding.py`，拼接 3×、7×、14× 中位最近邻距离三个尺度）与 **LENS**（`X_lens`，`cellscoper/lens.py`）。LENS 是一个两层 Transformer，读取 MetaSpot 冻结的 GE 基因向量及同侧至多 32 条邻近转录本，遮掩 25% 基因并以细胞侧自身 RNA 为背景预测它们，从而学习局部相对自身细胞侧组成的偏离（输出 32 维 `z`，留 10% 细胞早停，自动选用剩余显存最多的 CUDA GPU）。
+非分片运行时，两部分均存入 `adata1.obsm`：空间基因嵌入 `X_gene_embedding`（`cellscoper/spatial_gene_embedding.py`，拼接 3×、7×、14× 中位最近邻距离三个尺度）与 **LENS**（`X_lens`，`cellscoper/lens.py`）。LENS 是一个两层 Transformer，读取 MetaSpot 冻结的 GE 基因向量及同侧至多 32 条邻近转录本，遮掩 25% 基因并以细胞侧自身 RNA 为背景预测它们，从而学习局部相对自身细胞侧组成的偏离（输出 32 维 `z`，留 10% 细胞早停，自动选用剩余显存最多的 CUDA GPU）。
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -98,7 +99,7 @@
 
 ### 参考证据库 { #reference }
 
-证据表每行对应一个基因、结构、研究和实验（20 项研究、12,117 个基因）；`annotation.evidence_table_file` 可替换该表（需含 `gene`、`structure`、`study`、`percentile` 列）。
+证据表每行对应一个基因、结构、研究和实验（20 项研究、12,117 个基因）；`annotation.evidence_table_file` 可替换该表（使用制表符分隔，需含 `gene`、`structure`、`study`、`percentile` 列）。
 
 | 结构 | 研究（实验方法） |
 | --- | --- |
@@ -125,4 +126,4 @@ Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 
 
 ## 变更检测与断点续跑 { #change-impact-and-resume }
 
-流水线对每个阶段和模块的配置键值、输入与数据结构做指纹校验（`cellscoper/config.py`）：从最早发生变化的阶段开始重算，没有变化时接着最后完成的阶段继续。`resume_from` 从指定阶段开始，`--no-resume` 不读任何检查点、全部重算；加 `--dry-run-diff` 可先预览将重跑哪些阶段。每次运行都会写出 `run_manifest.json`。v1.0.0 写出的输出目录无法续跑。
+非分片运行时，流水线对每个阶段和模块的配置键值、输入与数据结构做指纹校验（`cellscoper/config.py`）：从最早发生变化的阶段开始重算，没有变化时接着最后完成的阶段继续。`resume_from` 从指定阶段开始，`--no-resume` 不读任何检查点、全部重算；使用 `--dry-run-diff` 前请阅读[续跑说明](running.md#resume-a-run)。每次运行都会写出 `run_manifest.json`。v1.0.0 写出的输出目录无法续跑。
