@@ -144,7 +144,7 @@ adata_cells.obs = adata_cells.obs.join(share_matrix, how="left")
 `transcript_share` / `layer_transcript_share` 会随转录本深度和 `reference_coverage` 变化。做跨细胞类型或处理组比较时：
 
 1. 先核对各细胞类型的 `reference_coverage`，并在匹配转录本深度下对比份额；
-2. 用 `pooled_concentration`（按组汇总 `sum(pair_obs) / sum(pair_exp)`）比较结构在细胞内的空间聚集程度：
+2. 用 `pooled_concentration`（按组汇总 `sum(pair_obs) / sum(pair_exp)`）比较结构在细胞内的空间聚集程度（该比值期望上不受深度影响）：
 
 ```python
 from cellscoper.cell_features import pooled_concentration

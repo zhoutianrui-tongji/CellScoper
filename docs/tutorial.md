@@ -144,7 +144,7 @@ For MetaDomains, select `kind == "metadomain"` and use `transcript_share`. Pivot
 Both `transcript_share` and `layer_transcript_share` can vary with transcript depth and `reference_coverage`. When comparing cell types or conditions:
 
 1. Check `reference_coverage` per cell type before comparing amounts, and compare shares at matched transcript depth.
-2. Use `pooled_concentration` (`sum(pair_obs) / sum(pair_exp)`) to compare spatial clustering of a structure:
+2. Use `pooled_concentration` (`sum(pair_obs) / sum(pair_exp)`) to compare spatial clustering of a structure; the ratio has no depth bias in expectation:
 
 ```python
 from cellscoper.cell_features import pooled_concentration
