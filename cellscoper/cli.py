@@ -15,7 +15,6 @@ import click
 from rich.console import Console
 from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, TimeElapsedColumn
 from rich.table import Table
-import yaml
 
 from .io import read_table_preview
 from .config import get_default_params_path, load_params_yaml
@@ -37,53 +36,18 @@ from .run_lock import OutputDirectoryLockError, OutputDirectoryRunLock
 console = Console()
 
 
-def _safe_load_yaml(path: str) -> dict:
-    """Load a YAML mapping for a missing-default fallback only."""
-    if not path or not os.path.exists(path):
-        console.print(f"[red]YAML load skipped (not exists): {path}[/red]") if path else None
-        return {}
+def _load_params(path: str):
+    """Load one YAML configuration; an invalid file stops the CLI with its error."""
+    path_norm = os.path.normpath(os.path.abspath(path))
     try:
-        with open(path, "r", encoding="utf-8") as f:
-            content = f.read()
-        console.print(f"[cyan]YAML exists:[/cyan] {path} (bytes={len(content)})")
-        preview = "\n".join(content.splitlines()[:5])
-        console.print(f"[cyan]YAML head:[/cyan]\n{preview}")
-        data = yaml.safe_load(content) or {}
-        if not isinstance(data, dict):
-            console.print(f"[red]YAML parsed but not dict, type={type(data)}[/red]")
-            return {}
-        return data
-    except Exception as exc:
-        console.print(f"[red]YAML load error at {path}: {exc}[/red]")
-        return {}
-
-
-def _load_params_with_fallback(path: str, allow_fallback: bool = False):
-    """Load YAML; optionally fall back to repo config/params.yaml if empty or missing."""
-    path_norm = os.path.normpath(os.path.abspath(path)) if path else None
-    try:
-        cfg = (
-            load_params_yaml(path=path_norm)
-            if path_norm
-            else {}
-        )
+        cfg = load_params_yaml(path=path_norm)
     except ValueError as exc:
         raise click.ClickException(
             f"Invalid configuration at {path_norm}: {exc}"
         ) from exc
     if not cfg:
-        cfg = _safe_load_yaml(path_norm)
-    if cfg:
-        return cfg, path_norm
-    if allow_fallback:
-        fallback = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "config", "params.yaml"))
-        if (not path_norm) or (fallback != path_norm):
-            cfg = load_params_yaml(path=fallback) or _safe_load_yaml(fallback)
-            if cfg:
-                return cfg, fallback
-    if path_norm:
         console.print(f"[red]Warning: params.yaml could not be loaded or is empty at {path_norm}[/red]")
-    return {}, path_norm
+    return cfg or {}, path_norm
 
 
 def _merge_with_defaults(default_cfg: dict, user_cfg: dict) -> dict:
@@ -139,7 +103,6 @@ def _with_output_directory_lock(func):
 @click.option("--cell-boundaries", required=True, type=click.Path(exists=True), help="Cell boundaries CSV/Parquet file.")
 @click.option("--nucleus-boundaries", required=True, type=click.Path(exists=True), help="Nucleus boundaries CSV/Parquet file.")
 @click.option("--out-dir", required=True, type=click.Path(), help="Output directory.")
-@click.option("--gold-data", type=click.Path(exists=True), help="Optional gold table CSV/Parquet to use for annotation (overrides default).")
 @click.option("--no-resume", is_flag=True, help="Disable resume from checkpoints.")
 @click.option("--no-save-intermediate", is_flag=True, help="Do not save intermediate checkpoints.")
 # Default: show samples; provide a flag to disable
@@ -150,15 +113,6 @@ def _with_output_directory_lock(func):
     help="YAML file merged over the packaged params.yaml; only the keys it sets change.",
 )
 @click.option("--internal-progress/--no-internal-progress", default=False, show_default=True, help="Show internal step prints and per-step timing.")
-@click.option(
-    "--resume-policy",
-    type=click.Choice(["auto", "minimal", "force"], case_sensitive=False),
-    default=None,
-    help=(
-        "Resume behavior. If omitted, use io.resume_policy from the effective "
-        "configuration (default: minimal)."
-    ),
-)
 @click.option(
     "--resume-from",
     type=click.Choice(
@@ -182,47 +136,25 @@ def _with_output_directory_lock(func):
 # Module parameters are read from the unified YAML config (no per-module CLI overrides)
 # matmul precision is auto-detected on GPU; option removed for simplicity
 @_with_output_directory_lock
-def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_resume, no_save_intermediate, no_show_sample, config, internal_progress, resume_policy, resume_from, dry_run_diff):
+def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, no_resume, no_save_intermediate, no_show_sample, config, internal_progress, resume_from, dry_run_diff):
     """CellScoper CLI: run pipeline and write outputs."""
     os.makedirs(out_dir, exist_ok=True)
     out_dir = os.path.realpath(os.path.abspath(out_dir))
 
     # Load unified YAML config (params.yaml); allow overriding with --config
     cfg_path = config or os.environ.get("CELLSCOPER_CONFIG") or None
-    default_cfg, default_used_path = _load_params_with_fallback(
-        get_default_params_path(),
-        allow_fallback=True,
-    )
-    if not default_cfg:
-        console.print("[red]Warning: default params.yaml could not be loaded or is empty[/red]")
-    user_cfg, user_used_path = (
-        _load_params_with_fallback(
-            cfg_path,
-            allow_fallback=False,
-        )
-        if cfg_path
-        else ({}, None)
-    )
+    default_cfg, default_used_path = _load_params(get_default_params_path())
+    user_cfg, user_used_path = _load_params(cfg_path) if cfg_path else ({}, None)
     cfg = _merge_with_defaults(default_cfg, user_cfg)
     if no_show_sample:
         cfg["show_sample"] = False
     io_cfg = cfg.setdefault("io", {})
     if no_save_intermediate:
         io_cfg["write_intermediate"] = False
-    if resume_policy is not None:
-        io_cfg["resume_policy"] = str(resume_policy).lower()
     if resume_from is not None:
         io_cfg["resume_from"] = str(resume_from).lower()
-    effective_resume_policy = str(
-        io_cfg.get("resume_policy", "minimal")
-    ).lower()
-    if effective_resume_policy not in {"auto", "minimal", "force"}:
-        raise click.ClickException(
-            "io.resume_policy must be one of: auto, minimal, force"
-        )
     cfg["run"] = {
         "resume": not no_resume,
-        "resume_policy": effective_resume_policy,
         "resume_from": io_cfg.get("resume_from"),
         "save_intermediate": bool(
             io_cfg.get("write_intermediate", True)
@@ -289,24 +221,18 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_re
     console.print(
         "[cyan]Runtime[/cyan] "
         f"resume={not no_resume} "
-        f"resume_policy={effective_resume_policy} "
         f"resume_from={io_cfg.get('resume_from') or 'auto'} "
         f"write_intermediate={io_cfg.get('write_intermediate', True)} "
         f"dry_run={bool(dry_run_diff)}"
     )
 
-    hash_inputs = bool(io_cfg.get("provenance_hash_inputs", True))
-    console.print(
-        "[cyan]Provenance[/cyan] "
-        f"fingerprinting inputs (sha256={hash_inputs})"
-    )
+    console.print("[cyan]Provenance[/cyan] fingerprinting inputs (sha256)")
     try:
         input_provenance = build_input_provenance(
             spatial_path=spatial,
             cell_boundaries_path=cell_boundaries,
             nucleus_boundaries_path=nucleus_boundaries,
-            gold_data=gold_data,
-            hash_inputs=hash_inputs,
+            hash_inputs=True,
         )
         package_dir = os.path.dirname(__file__)
         manifest = {
@@ -323,10 +249,7 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_re
             },
             "invocation": dict(cfg["run"]),
             "inputs": input_provenance,
-            "references": bundled_reference_provenance(
-                package_dir,
-                hash_content=hash_inputs,
-            ),
+            "references": bundled_reference_provenance(),
             "code": {
                 **git_provenance(package_dir),
                 **source_tree_provenance(package_dir),
@@ -354,8 +277,7 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_re
             "spatial_compactness",
             "n_segmentation_features",
         ]
-        preview = {"segmentation_mode": "spatial_ward"}
-        preview.update({key: m3.get(key) for key in active_keys})
+        preview = {key: m3.get(key) for key in active_keys}
         console.print("[cyan]module3 active config:[/cyan] " + str(preview))
     except Exception as exc:
         console.print(
@@ -410,19 +332,14 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_re
                 spatial_path=spatial,
                 cell_boundaries_path=cell_boundaries,
                 nucleus_boundaries_path=nucleus_boundaries,
-                gold_data=gold_data,
                 out_dir=out_dir,
                 resume=not no_resume,
                 save_intermediate=bool(
                     io_cfg.get("write_intermediate", True)
                 ),
-                lite_intermediate=bool(cfg.get("io", {}).get("lite_intermediate", False)),
-                compression=cfg.get("io", {}).get("h5ad_compression", "lzf"),
                 resume_from=cfg.get("io", {}).get("resume_from"),
                 show_internal_progress=internal_progress,
                 enable_annotation=_enable_annotation,
-                final_format=("parquet" if str(cfg.get("io", {}).get("final_format", "csv")).lower()=="parquet" else "csv"),
-                resume_policy=effective_resume_policy,
                 dry_run_diff=bool(dry_run_diff),
                 progress_callback=_cb,
                 input_provenance=input_provenance,
@@ -430,7 +347,6 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_re
             console.print(
                 "[cyan]Pipeline[/cyan] "
                 f"annotation={_enable_annotation} "
-                f"final_format={_run_kwargs['final_format']} "
                 f"config={effective_config_path}"
             )
 
@@ -497,11 +413,7 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_re
 
     adata1_path = outputs.get('adata1')
     adata2_path = outputs.get('adata2')
-    final_csv_path = outputs.get('final_csv')
-    final_parquet_path = outputs.get('final_parquet')
-
-    # Prefer parquet if available else csv
-    final_table_path = final_parquet_path or final_csv_path
+    final_table_path = outputs.get('final_parquet')
 
     meta_info = []
     if _ad and adata1_path and os.path.exists(adata1_path):
@@ -516,28 +428,21 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, gold_data, no_re
     if _ad and adata2_path and os.path.exists(adata2_path):
         try:
             _a2 = _ad.read_h5ad(adata2_path, backed="r")
-            n_domains = outputs["counts"]["n_metadomains"]
             genes2 = _a2.n_vars
             _a2.file.close()
-            meta_info.append(f"- adata2: {adata2_path} (metadomains={n_domains}, genes={genes2})")
+            meta_info.append(f"- adata2: {adata2_path} (metadomains={outputs['counts']['n_metadomains']}, genes={genes2})")
         except Exception:
             meta_info.append(f"- adata2: {adata2_path}")
     if final_table_path and os.path.exists(final_table_path):
         try:
             if _pd:
-                # Efficient row count without full load for CSV
-                if final_table_path.endswith('.csv'):
-                    with open(final_table_path, 'r', encoding='utf-8') as f:
-                        # subtract header line
-                        rows = sum(1 for _ in f) - 1
-                else:
-                    try:
-                        import pyarrow.parquet as _pq
-                        rows = int(
-                            _pq.ParquetFile(final_table_path).metadata.num_rows
-                        )
-                    except Exception:
-                        rows = len(_pd.read_parquet(final_table_path))
+                try:
+                    import pyarrow.parquet as _pq
+                    rows = int(
+                        _pq.ParquetFile(final_table_path).metadata.num_rows
+                    )
+                except Exception:
+                    rows = len(_pd.read_parquet(final_table_path))
                 meta_info.append(f"- final_data: {final_table_path} (rows={rows})")
             else:
                 meta_info.append(f"- final_data: {final_table_path}")

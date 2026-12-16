@@ -34,8 +34,8 @@ FIGURES_DIR = "figures"
 _LOG = logging.getLogger("cellscoper")
 
 INK, INK2, MUTED, GRID = "#0b0b0b", "#52514e", "#8a8985", "#ebeae6"
-ACCENT, ACCENT_LIGHT, NULL = "#2a78d6", "#cde2fb", "#b4b2ab"
-DIVERGING = LinearSegmentedColormap.from_list("cellscoper_div", ["#e34948", "#f0efec", "#2a78d6"])
+ACCENT, NULL = "#2a78d6", "#b4b2ab"
+DIVERGING = matplotlib.colormaps["RdBu_r"]   # 与论文图统一：红 = 高，蓝 = 低
 SEQUENTIAL = LinearSegmentedColormap.from_list("cellscoper_blue", ["#cde2fb", "#86b6ef", "#2a78d6", "#1c5cab", "#0d366b"])
 
 # 同一结构在所有图里同色（核内 4 色、胞质 2 色分别两两可分；Nucleus/Cytosol 为中性灰）
@@ -47,6 +47,35 @@ STRUCTURE_COLOURS = {
 _FALLBACK = ["#1baf7a", "#e34948", "#52514e"]
 _DOMAIN_COLOURS = ["#1baf7a", "#e34948", "#eda100", "#6250d6", "#008300", "#e87ba4"]
 _DOMAIN_MARKERS = ["o", "^", "s", "D", "v", "P"]
+
+
+def _outline_xy(vertices: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
+    """一个细胞的边界顶点 → 闭合轮廓 (x, y)。
+
+    顶点已按轮廓顺序排列时原样使用；有些平台只给出无序的边界像素（落在等距网格上），
+    这时把像素填充成掩膜再取外轮廓，否则直接连线会画成乱线。
+    """
+    import shapely
+    from contourpy import contour_generator
+    from scipy import ndimage
+
+    p = vertices[["vertex_x", "vertex_y"]].to_numpy(float)
+    p = p[np.isfinite(p).all(axis=1)]
+    if len(p) >= 3 and shapely.Polygon(p).is_valid:
+        return np.r_[p[:, 0], p[:1, 0]], np.r_[p[:, 1], p[:1, 1]]
+    steps = np.diff(np.unique(p[:, 0]))
+    step = float(np.median(steps[steps > 1e-6])) if np.any(steps > 1e-6) else 0.0
+    ij = np.round((p - p.min(0)) / step).astype(int) + 1 if step else None
+    if ij is None or np.abs(ij - 1 - (p - p.min(0)) / step).max() > 0.1:   # 不在网格上：退回凸包
+        from .geometry import _ordered_polygon
+        q = _ordered_polygon(p)
+        q = p if q is None else q
+        return np.r_[q[:, 0], q[:1, 0]], np.r_[q[:, 1], q[:1, 1]]
+    mask = np.zeros(ij.max(0) + 2, dtype=float)
+    mask[ij[:, 0], ij[:, 1]] = 1.0
+    mask = ndimage.binary_fill_holes(mask).astype(float)
+    ring = max(contour_generator(z=mask).lines(0.5), key=len)   # 列 0 = 第二维 (y)，列 1 = 第一维 (x)
+    return (ring[:, 1] - 1) * step + p[:, 0].min(), (ring[:, 0] - 1) * step + p[:, 1].min()
 
 STYLE = {
     "font.family": "sans-serif",
@@ -448,7 +477,7 @@ NUCLEAR_STRUCTURES = {"Nucleolus", "Lamina", "Nuclear Speckle", "Nuclear Pore"}
 
 def structure_direction_stats(z: np.ndarray, lens: Mapping, markers: Mapping[str, List[str]],
                               nucleus: np.ndarray) -> List[Tuple[str, float, float]]:
-    """标签实际用到的量：z 在各结构方向上的投影（方向 = marker 的解码器行均值 − 全部基因均值，同 lens_count.gene_weights）。
+    """标签实际用到的量：z 在各结构方向上的投影（方向 = marker 的解码器行均值 − 全部基因均值）。
     在做过打乱对照的 MetaSpot 上（只取该结构所在一侧），返回 [(结构, 真实/打乱 的标准差之比, 同一 MetaSpot 真实与打乱的 Spearman ρ)]。"""
     from scipy.stats import spearmanr
 
@@ -534,8 +563,7 @@ def plot_lens_signal(out_dir: str, z: np.ndarray, lens: Mapping, spot_names: Opt
             if bounds is not None:
                 vtx = bounds[bounds["cell_id"].astype(str) == cell]
                 if len(vtx):
-                    c.plot(np.r_[vtx["vertex_x"], vtx["vertex_x"].iloc[:1]], np.r_[vtx["vertex_y"], vtx["vertex_y"].iloc[:1]],
-                           color=colour, lw=0.9)
+                    c.plot(*_outline_xy(vtx), color=colour, lw=0.9)
         c.set_aspect("equal")
         c.set_xticks([])
         c.set_yticks([])
@@ -630,12 +658,12 @@ def plot_annotation(out_dir: str, report: Mapping) -> None:
     """各结构留出 marker 富集倍数（95% CI）、标签占比、LENS 基因载荷的留出 marker AUROC 与随机基因集对照。"""
     structures = report.get("structures", {}) or {}
     names = list(structures)
-    # 最终是否通过以报告顶层为准（lens_count 规则还要过 c 的门控）；各结构自己的 supported 只是 a 这一项
+    # 最终是否标注以报告顶层为准（按研究的门控，见 c）；各结构自己的 supported 只是 a 这一项留出检验
     final = set(report.get("supported_structures", [n for n in names if structures[n].get("supported")]))
     fig, ax = _figure(14, 4, "Annotation · validation with held-out reference markers", 3)
     for i, name in enumerate(names):
         info = structures[name]
-        lv = (info.get("levels") or {}).get(info.get("level")) or {}
+        lv = (info.get("levels") or {}).get("axis") or {}
         enr = lv.get("marker_enrichment")
         if enr is None:
             ax[0].text(1.0, i, "  no markers in this dataset", va="center", fontsize=8, color=MUTED)
@@ -657,12 +685,20 @@ def plot_annotation(out_dir: str, report: Mapping) -> None:
     ax[1].invert_yaxis()
     ax[1].grid(axis="x")
     ax[1].set(xlabel="MetaSpots with this final label (%)", title="Final labels")
-    lc = ((report.get("lens_count") or {}).get("structures") or {})
-    rows = [(n, float(lc[n]["auroc"]), lc[n]["null_mean"], lc[n]["null_sd"], bool(lc[n].get("pass")))
-            for n in names if n in lc and lc[n].get("auroc") is not None and np.isfinite(float(lc[n]["auroc"]))]
-    _dot_vs_null(ax[2], rows, "held-out marker AUROC on LENS gene loadings")
-    ax[2].axvline(0.5, color=INK2, lw=0.8)
-    ax[2].set_title("Gate: above random gene sets")
+    # c：按研究的门控，每个研究一个点（z = 留出 marker AUROC 高于随机基因集几个 SD），竖线 = 该结构所需 z
+    gate = ((report.get("evidence_table") or {}).get("structures") or {})
+    gated = [n for n in names if (gate.get(n) or {}).get("studies")]
+    for i, name in enumerate(gated):
+        entry = gate[name]
+        ax[2].plot([entry["z_needed"]] * 2, [i - 0.3, i + 0.3], color=INK2, lw=1.2)
+        for study in entry["studies"].values():
+            if np.isfinite(float(study["z"])):
+                ax[2].plot(study["z"], i, "o", ms=7, color=_colour(name, i) if study["pass"] else NULL, mec="white", mew=1.0)
+    ax[2].set_yticks(range(len(gated)), gated)
+    ax[2].set_ylim(-0.6, max(len(gated), 1) - 0.4)
+    ax[2].invert_yaxis()
+    ax[2].grid(axis="x")
+    ax[2].set(xlabel="held-out marker z vs random gene sets, one dot per study", title="Gate: at least 2 studies pass")
     _save(fig, out_dir, "07_annotation_validation")
 
 
@@ -733,7 +769,7 @@ def plot_example_cells(out_dir: str, rows: pd.DataFrame, cell_bounds: Optional[p
             return
         v = bounds[bounds["cell_id"].astype(str) == cell]
         if len(v):
-            ax.plot(np.r_[v["vertex_x"], v["vertex_x"].iloc[:1]], np.r_[v["vertex_y"], v["vertex_y"].iloc[:1]], color=colour, lw=lw)
+            ax.plot(*_outline_xy(v), color=colour, lw=lw)
 
     for r, cell in enumerate(cells):
         pts = by_cell.get(cell)
@@ -836,8 +872,7 @@ def plot_embedding_rgb(out_dir: str, z: np.ndarray, spot_names: pd.Index, rows: 
             if bounds is not None:
                 vtx = bounds[bounds["cell_id"].astype(str) == cell]
                 if len(vtx):
-                    ax.plot(np.r_[vtx["vertex_x"], vtx["vertex_x"].iloc[:1]], np.r_[vtx["vertex_y"], vtx["vertex_y"].iloc[:1]],
-                            color=colour, lw=0.9)
+                    ax.plot(*_outline_xy(vtx), color=colour, lw=0.9)
         ax.set_aspect("equal")
         ax.set_xticks([])
         ax.set_yticks([])

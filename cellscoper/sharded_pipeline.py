@@ -96,8 +96,9 @@ def _foreign_table(directory: str, part: Mapping[str, Any], out_dir: str, thresh
     gone = np.zeros(n_cells)
     for t in range(len(relative)):
         gone[type_in_order == t] = np.asarray(counts[type_in_order == t][:, foreign[t]].sum(1)).ravel()
+    total = before.sum(dtype=np.float64)  # float32 累加到上亿条会差几百
     log.info("Removed %d of %d transcripts (%.1f%%) whose gene is foreign to the cell's type",
-             int(gone.sum()), int(before.sum()), 100.0 * gone.sum() / before.sum())
+             int(gone.sum()), int(total), 100.0 * gone.sum() / total)
     if _io_should_write_figures():
         try:
             plot_foreign_counts(out_dir, before, gone, type_in_order, threshold)
@@ -108,8 +109,8 @@ def _foreign_table(directory: str, part: Mapping[str, Any], out_dir: str, thresh
     return {"foreign": foreign, "cell_type": cell_type}
 
 
-def _geometry_shard(store: TranscriptStore, k: int, part: Mapping[str, Any], foreign: Optional[Mapping[str, np.ndarray]],
-                    module1: Mapping[str, Any]) -> Dict[str, Any]:
+def _geometry_shard(store: TranscriptStore, k: int, part: Mapping[str, Any],
+                    foreign: Optional[Mapping[str, np.ndarray]]) -> Dict[str, Any]:
     """Module 1 of one shard without the winsor limits, which need every transcript."""
     from .geometry import build_point_geometry_v2
 
@@ -131,10 +132,7 @@ def _geometry_shard(store: TranscriptStore, k: int, part: Mapping[str, Any], for
     common = pd.Index(names)
     points = build_point_geometry_v2(
         frame, part["nucleus_bounds"][part["nucleus_bounds"]["cell_id"].isin(common)],
-        part["cell_bounds"][part["cell_bounds"]["cell_id"].isin(common)], names,
-        include_directional=bool(module1.get("include_directional", True)),
-        use_input_nucleus_flags=bool(module1.get("use_input_nucleus_flags", False)), winsor_perc=None,
-        boundary_distance=str(module1.get("boundary_distance", "vertex")))
+        part["cell_bounds"][part["cell_bounds"]["cell_id"].isin(common)], names, winsor_perc=None)
     store.save(k, "gene", gene)
     store.save(k, "source_row", source_row)
     columns = [c for c in points.columns if c != "cell_id"]
@@ -145,7 +143,6 @@ def _geometry_shard(store: TranscriptStore, k: int, part: Mapping[str, Any], for
     first_gene = np.full(n_genes, np.iinfo(np.int64).max)
     np.minimum.at(first_gene, gene, source_row)
     has_z = "z_location" in columns and bool(np.isfinite(points["z_location"].to_numpy()).all())
-    shutil.rmtree(raw_directory(store.directory, k))
     return {"present": present, "starts": np.r_[first, len(cell)], "first_row": source_row[first], "first_gene": first_gene,
             "gene_counts": np.bincount(gene, minlength=n_genes), "columns": columns, "has_z": has_z}
 
@@ -182,7 +179,7 @@ def _composition_model(store: TranscriptStore, layout: Mapping[str, Any]):
                              "y_location": rows["y_location"], "feature_name": store.genes[store.gene_rank[rows["gene"]]]})
 
     _, columns, model = build_composition_embeddings(
-        pd.DataFrame(columns=layout["columns"]), None, None, gene_counts=pd.Series(layout["gene_counts"], index=store.genes),
+        pd.DataFrame(columns=layout["columns"]), None, gene_counts=pd.Series(layout["gene_counts"], index=store.genes),
         unique_cells=store.cell_names[in_file_order], load_cells=load_cells)
     return columns, model
 
@@ -218,8 +215,9 @@ def _metaspot_shard(store: TranscriptStore, k: int, layout: Mapping[str, Any], c
     size = np.bincount(spot, minlength=S)
     xyz = store.xyz(k)
     centroid = np.column_stack([np.bincount(spot, weights=xyz[:, j], minlength=S) / size for j in range(xyz.shape[1])])
-    spot_cell = np.empty(S, np.int64)
+    spot_cell, first = np.empty(S, np.int64), np.empty(S, np.int64)
     spot_cell[spot] = cell
+    first[spot[::-1]] = np.arange(len(spot))[::-1]
     counts = table.X.tocsr()
     counts = sp.csr_matrix((counts.data, pd.Index(store.genes).get_indexer(table.var_names.astype(str))[counts.indices], counts.indptr),
                            shape=(S, len(store.genes)))
@@ -231,6 +229,7 @@ def _metaspot_shard(store: TranscriptStore, k: int, layout: Mapping[str, Any], c
     in_spot_order = store.gene_rank[gene][np.argsort(spot, kind="stable")]
     return {"obs": table.obs, "size": size, "inside": np.bincount(spot, weights=inside, minlength=S).astype(np.int64),
             "centroid": centroid, "spot_cell": spot_cell + store.cell_bounds[k], "audit": audit,
+            "first_row": store.load(k, "source_row")[first],
             "lens_genes": pd.unique(in_spot_order)}
 
 
@@ -268,17 +267,13 @@ def _gene_embedding(store: TranscriptStore, m5: Mapping[str, Any], path: str) ->
                                          fit_gene_embedding, resolve_radius)
 
     options = gene_embedding_options(m5)
-    scale = str(options["scale"] or "density").strip().lower()
-    if scale not in {"density", "multiscale"}:
-        raise ValueError("gene_embedding_scale must be 'density' or 'multiscale'")
     n_jobs, seed, G = _preferred_n_jobs(), options["seed"], len(store.genes)
     groups = np.argsort(store.file_rank)
     groups = groups[store.cell_sizes[groups] >= 2]
     nearest = _nearest_distance(store, groups, seed)
     rows = _embedding_cells(store, groups, options["max_cells"], seed)
     xyz, gene = _coordinates(rows, store.axes), store.gene_rank[rows["gene"]]
-    multiples = [(m, m * NEIGHBOUR_RADIUS_NN / PAIR_RADIUS_NN) for m in MULTISCALE_NN] if scale == "multiscale" else [
-        (PAIR_RADIUS_NN, NEIGHBOUR_RADIUS_NN)]
+    multiples = [(m, m * NEIGHBOUR_RADIUS_NN / PAIR_RADIUS_NN) for m in MULTISCALE_NN]
     S, fitted, radii = int(store.spot_offset[-1]), [], []
     for pair_nn, neighbour_nn in multiples:
         pr, nr = resolve_radius(options["pair_radius"], nearest, pair_nn), resolve_radius(options["neighbour_radius"], nearest, neighbour_nn)
@@ -348,7 +343,7 @@ class DiskTokens:
         gene = self.null_gene[np.searchsorted(self.null_spots, spots)] if self.null else r["gene"]
         valid = T(r["flag"] > 0)
         side = T((r["flag"] == 2).astype(np.float32)).unsqueeze(-1)
-        radial = T(r["radial"]) if "radial" in self.dtype.names else valid.float().unsqueeze(-1).expand(-1, -1, 2) * 0.5
+        radial = valid.float().unsqueeze(-1).expand(-1, -1, 2) * 0.5  # 同 lens_embedding：两列常数占位
         return valid, T(gene.astype(np.int64)), torch.cat([radial, side], -1), T(r["rel"])
 
     def use_null(self, rng) -> None:
@@ -361,7 +356,6 @@ def _lens_tokens(store: TranscriptStore, spots: Mapping[str, Any], m5: Mapping[s
                        token_rows)
 
     seed = int(m5.get("random_seed", 42))
-    absolute = bool(m5.get("lens_absolute_position", False))
     null_cells = int(m5.get("lens_null_cells", 10000))
     rng = np.random.default_rng(seed)
     n_cells, sizes = len(store.cell_names), store.cell_sizes
@@ -374,8 +368,6 @@ def _lens_tokens(store: TranscriptStore, spots: Mapping[str, Any], m5: Mapping[s
     vocab, tok_of = lens_vocabulary(spots["gene_counts"][lens_order])
     V = len(vocab)
     fields = [("gene", np.min_scalar_type(V), 2 * MAX_LEN), ("flag", np.uint8, 2 * MAX_LEN), ("rel", np.float32, (2 * MAX_LEN, 3))]
-    if absolute:
-        fields.append(("radial", np.float32, (2 * MAX_LEN, 2)))
     dtype = np.dtype(fields)  # flag：0 空位，1 胞质，2 核内
     S = int(store.spot_offset[-1])
     r_null, picked = null_cell_sample(n_cells, null_cells, seed) if null_cells else (None, np.zeros(0, np.int64))
@@ -399,7 +391,6 @@ def _lens_tokens(store: TranscriptStore, spots: Mapping[str, Any], m5: Mapping[s
             idx, ctx = token_rows(rng, xyz, key, spot, starts, own_key, centroid, CONTEXT_NN * nn_dist)
             sides.append(side_gene_counts(key, tok, n_sides, V))
             shuffled = null_gene_shuffle(tok, key, r_null.random(len(tok))) if null_cells else None
-            radial = np.nan_to_num(np.column_stack([store.load(k, c)[order] for c in ("d_nuc_norm", "d_cell_norm")]), nan=0.5) if absolute else None
             feat, centre, unit = xyz.astype(np.float32), centroid.astype(np.float32), np.float32(10 * nn_dist)
             del xyz
             null_here = is_null_cell[cells[starts] + store.cell_bounds[k]]
@@ -412,8 +403,6 @@ def _lens_tokens(store: TranscriptStore, spots: Mapping[str, Any], m5: Mapping[s
                 f = feat[rows]
                 f[~valid] = 0
                 record["rel"] = np.clip((f - centre[a:a + TOKEN_BUILD_SPOTS, None]) / unit, -3, 3)
-                if absolute:
-                    record["radial"] = radial[rows] * valid[..., None]
                 record.tofile(handle)
                 here = null_here[a:a + TOKEN_BUILD_SPOTS]
                 if here.any():
@@ -430,7 +419,7 @@ def _lens_tokens(store: TranscriptStore, spots: Mapping[str, Any], m5: Mapping[s
     return {"dtype": dtype, "n_spots": S, "n_rows": int(sizes.sum()), "V": V, "C": sp.vstack(sides, format="csr"), "E0": E0, "rng": rng,
             "spot_key": spot_key, "null_spots": np.flatnonzero(is_null_cell[spot_key // 2]),
             "null_gene": np.concatenate(null_gene) if null_gene else np.zeros((0, 2 * MAX_LEN), np.int64),
-            "gene_names": store.genes[lens_order][vocab].astype(str), "absolute": absolute, "null_cells": null_cells, "seed": seed}
+            "gene_names": store.genes[lens_order][vocab].astype(str), "null_cells": null_cells, "seed": seed}
 
 
 def _fit_lens(tables: Dict[str, Any], m5: Mapping[str, Any], path: str):
@@ -445,8 +434,8 @@ def _fit_lens(tables: Dict[str, Any], m5: Mapping[str, Any], path: str):
         tokens, spot_cell=tables["spot_key"] // 2, spot_key=tables["spot_key"], n_cells=tables["C"].shape[0] // 2, C=tables["C"],
         E0=tables["E0"], rng=tables["rng"], max_epochs=int(m5.get("lens_max_epochs", 200)), patience=5, spots_per_epoch=spots_per_epoch,
         patience_units=4_000_000, max_units=100_000_000, batch_size=2048, lr=1e-3, seed=tables["seed"], device="auto", log=log.info,
-        null_cells=tables["null_cells"], background=str(m5.get("lens_background", "own")), t0=time.time())
-    diag.update(gene_names=tables["gene_names"], absolute_position=tables["absolute"])
+        null_cells=tables["null_cells"], t0=time.time())
+    diag.update(gene_names=tables["gene_names"])
     return z, diag
 
 
@@ -505,30 +494,31 @@ def _whole_section(store: TranscriptStore, spots: Mapping[str, Any], seed: int) 
         cells = np.sort(np.random.default_rng(seed).choice(n_cells, RESOLUTION_CELLS, replace=False))
     rows = store.sample(cells, ("in_nucleus",))
 
-    def counts_of_side(side, is_marker, top, covered):
+    def counts_of_side(side, is_marker, covered):
         out = [np.zeros(n_cells) for _ in range(4)]
         for k in range(store.n_shards):
             m = (_side_counts(store, k)[int(side)::2] @ merge).tocsr()
             m.sort_indices()
             at = store.file_rank[store.cell_bounds[k]:store.cell_bounds[k + 1]]
-            for total, x in zip(out, (*signal_counts(m, is_marker, top, covered), m @ is_marker.astype(np.float64))):
+            for total, x in zip(out, (*signal_counts(m, is_marker, covered), m @ is_marker.astype(np.float64))):
                 total[at] = x
         marker, total, has_rna, all_markers = out
         return marker, total, has_rna > 0, all_markers
 
-    return {"n_cells": n_cells, "genes": names, "gene_totals": pd.Series(merge.T @ spots["gene_counts"].astype(np.float64), index=names),
-            "spot_cell": store.file_rank[spots["spot_cell"]], "spot_nuclear": spots["nuclear"],
+    order = np.argsort(spots["first_row"])
+    return {"n_cells": n_cells, "spots": order, "genes": names, "gene_totals": pd.Series(merge.T @ spots["gene_counts"].astype(np.float64), index=names),
+            "spot_cell": store.file_rank[spots["spot_cell"]][order], "spot_nuclear": spots["nuclear"][order],
             "resolution_sample": (rows["cell"], merge.indices[store.gene_rank[rows["gene"]]], rows["in_nucleus"].astype(bool)),
-            "spot_side_size": lambda side: spots["inside"] if side else spots["size"] - spots["inside"],
+            "spot_side_size": lambda side: (spots["inside"] if side else spots["size"] - spots["inside"])[order],
             "signal_counts": counts_of_side}
 
 
 def _metadomain_table(store: TranscriptStore, adata1: ad.AnnData) -> ad.AnnData:
-    """Module 6 (``build_adata2_from_adata1_and_pointdf``) with the expression summed over shards."""
-    from .metadomains import build_adata2_from_adata1_and_pointdf
+    """Module 6 (``build_adata2_from_adata1``) with the expression summed over shards."""
+    from .metadomains import build_adata2_from_adata1
 
     light = ad.AnnData(X=sp.csr_matrix(adata1.shape, dtype=np.float32), obs=adata1.obs, var=adata1.var)
-    adata2 = build_adata2_from_adata1_and_pointdf(light, None)
+    adata2 = build_adata2_from_adata1(light)
     domain = pd.Index(adata2.obs_names).get_indexer(adata1.obs["meta-domain"].astype(str))
     size = np.bincount(domain, minlength=adata2.n_obs)
     mean, total = np.zeros(adata2.shape), np.zeros(adata2.shape)
@@ -628,7 +618,7 @@ def _write_transcripts(store: TranscriptStore, obs: pd.DataFrame, annotation: li
                     writer.write_table(t)
             writer.close()
             parts.append({"file": name, "rows": n, "cells": int(len(store.starts[k]) - 1)})
-    with open(os.path.join(temporary, "manifest.json"), "w", encoding="utf-8") as handle:
+    with open(os.path.join(temporary, "_manifest.json"), "w", encoding="utf-8") as handle:
         json.dump({"schema_version": 1, "format": "partitioned_parquet", "partition_strategy": "sorted_cell_ranges",
                    "rows": sum(p["rows"] for p in parts), "n_parts": len(parts), "parts": parts}, handle, indent=2)
     open(os.path.join(temporary, "_SUCCESS"), "w").close()
@@ -652,13 +642,13 @@ def _points(store: TranscriptStore, obs: pd.DataFrame, rows: Mapping[str, np.nda
     return pd.DataFrame(out)
 
 
-def _write_cell_tables(store: TranscriptStore, adata1: ad.AnnData, gold_data, out_dir: str) -> Dict[str, Optional[str]]:
+def _write_cell_tables(store: TranscriptStore, adata1: ad.AnnData, out_dir: str) -> Dict[str, Optional[str]]:
     """cell_structure_features.parquet and gene_structure_composition.parquet from per-shard tables."""
     from .cell_features import LAYER_PREFIX, gene_structure_composition, structure_feature_table
     from .checkpoints import _atomic_dataframe_write
     from .pipeline import cell_feature_arguments
 
-    arguments = cell_feature_arguments(adata1, store.genes, gold_data)
+    arguments = cell_feature_arguments(adata1, store.genes)
     columns = ["meta-domain", "subcellular_annotation"] + [c for c in adata1.obs.columns if c.startswith(LAYER_PREFIX)]
     tables, genes = [], []
     for k in range(store.n_shards):
@@ -679,7 +669,7 @@ def _write_cell_tables(store: TranscriptStore, adata1: ad.AnnData, gold_data, ou
     return written
 
 
-def _write_figures(store: TranscriptStore, adata1: ad.AnnData, part: Mapping[str, Any], cell_features: Optional[str], gold_data, out_dir: str) -> None:
+def _write_figures(store: TranscriptStore, adata1: ad.AnnData, part: Mapping[str, Any], cell_features: Optional[str], out_dir: str) -> None:
     from .pipeline import _reference_marker_sets
     from .run_figures import pick_example_cells, pick_lens_example_cell, write_run_figures
 
@@ -691,12 +681,12 @@ def _write_figures(store: TranscriptStore, adata1: ad.AnnData, part: Mapping[str
     points = _points(store, adata1.obs, store.sample(shown, ("spot", "in_nucleus", *store.axes)), columns)
     write_run_figures(out_dir, adata1, points, cell_features=pd.read_parquet(cell_features) if cell_features else None,
                       cell_bounds=part["cell_bounds"], nucleus_bounds=part["nucleus_bounds"], example_cells=examples,
-                      markers=_reference_marker_sets(store.genes, gold_data))
+                      markers=_reference_marker_sets(store.genes))
 
 
 # ---------------------------------------------------------------- 入口
 def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: str, *, config: Mapping[str, Any], fingerprint: str,
-                gold_data=None, resume: bool = True, annotate: bool = True, keep_work: bool = True, compression: str = "lzf",
+                resume: bool = True, annotate: bool = True, keep_work: bool = True, compression: str = "lzf",
                 progress_callback: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
     """All stages of the pipeline on a section processed in shards; returns what ``run_pipeline`` returns."""
     from .checkpoints import _intermediate_dir, _io_should_write_figures, _quarantine_stale_file, _sanitize_obs_for_h5ad
@@ -706,7 +696,6 @@ def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: s
     from .outputs import _write_output_guide
     from .pipeline import _save_lens_training, add_domain_label, record_annotation_report
     from .provenance import atomic_write_json
-    from .reference import _load_reference_scores
     from .scalable_execution import resolve_execution_plan
 
     say = progress_callback or (lambda _text: None)
@@ -715,16 +704,13 @@ def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: s
     if not int(m5.get("lens_null_cells", 10000)):
         raise ValueError("MetaDomains need the gene-shuffled LENS null: set module5.lens_null_cells > 0")
     annotation_config = resolve_annotation_configuration(dict(config)) if annotate else {}
-    if annotation_config.get("evidence_label_rule") == "lens_count":  # 先报错，不等前面几十小时跑完
-        raise ValueError("annotation.evidence_label_rule: lens_count is not available in sharded runs")
     work = os.path.join(_intermediate_dir(out_dir), "sharded")
     steps = _Steps(work, fingerprint, resume)
     limit = int((config.get("execution", {}) or {}).get("shard_max_transcripts", DEFAULT_SHARD_TRANSCRIPTS))
 
     say("Sharded run · splitting the input")
     part = steps.run("partition", lambda: partition_input(
-        spatial_path, cell_path, nucleus_path, work, max_transcripts=limit,
-        use_input_nucleus_flags=bool(m1.get("use_input_nucleus_flags", False))))
+        spatial_path, cell_path, nucleus_path, work, max_transcripts=limit))
     store = TranscriptStore(work, len(part["bounds"]) - 1)
     log.info("Sharded run | transcripts=%d | cells=%d | shards=%d", part["n_input"], len(part["cell_names"]), store.n_shards)
 
@@ -732,8 +718,10 @@ def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: s
     foreign = None
     if bool(m1.get("remove_foreign_transcripts", True)):
         foreign = steps.run("foreign", lambda: _foreign_table(work, part, out_dir, float(m1.get("foreign_max_relative_expression", 0.2))))
-    shards = [steps.run(f"geometry-{k:05d}", lambda: _geometry_shard(store, k, part, foreign, m1)) for k in range(store.n_shards)]
+    shards = [steps.run(f"geometry-{k:05d}", lambda: _geometry_shard(store, k, part, foreign)) for k in range(store.n_shards)]
     layout = steps.run("layout", lambda: _finish_store(store, part, shards, m1))
+    for k in range(store.n_shards):  # 原始分片在几何步骤都记为完成后才删：中途停下时续跑还能重读
+        shutil.rmtree(raw_directory(work, k), ignore_errors=True)
     for name in ("cell_names", "file_rank", "cell_bounds", "starts", "genes", "gene_rank", "axes"):
         setattr(store, name, layout[name])
     store.columns = [c for c in layout["columns"] if c != "feature_name"]
@@ -750,7 +738,7 @@ def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: s
              audit["actual_metaspots"].median(), audit["actual_to_requested_ratio"].median(),
              audit["mixed_transcripts"].sum() / max(1, audit["n_transcripts"].sum()))
     obs = pd.concat([s["obs"] for s in spot_shards])
-    spots = {name: np.concatenate([s[name] for s in spot_shards]) for name in ("size", "inside", "centroid", "spot_cell")}
+    spots = {name: np.concatenate([s[name] for s in spot_shards]) for name in ("size", "inside", "centroid", "spot_cell", "first_row")}
     spots.update(nuclear=spots["inside"] / spots["size"] > 0.5, gene_counts=layout["gene_counts"],
                  lens_genes=[s["lens_genes"] for s in spot_shards])
     del spot_shards
@@ -794,12 +782,13 @@ def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: s
         say("Annotation (evidence)")
         null_cells = np.unique(spots["spot_cell"][np.asarray(adata1.uns["lens"]["null_spots"], np.int64)])
         table, report = run_evidence_annotation(
-            None, _load_reference_scores(gold_data, annotation_config), annotation_config,
+            None, annotation_config,
             {"ge": adata1.uns["gene_embedding"], "ge_block": np.load(ge_path, mmap_mode="r"), "lens": adata1.uns["lens"],
-             "z": adata1.obsm[LENS_REP], "radial": adata1.obs["d_cell_norm_mean"].to_numpy(), "axis_data": _axis_data(store, spots, null_cells)},
+             "z": adata1.obsm[LENS_REP], "axis_data": _axis_data(store, spots, null_cells)},
             whole=_whole_section(store, spots, int(annotation_config.get("evidence_seed", 0))))
-        table = table.drop(columns=METASPOT_COL)
-        add_domain_label(table, pd.Series(adata1.obs["meta-domain"].astype(str).to_numpy()))
+        table = table.set_index(METASPOT_COL)
+        add_domain_label(table, pd.Series(adata1.obs["meta-domain"].astype(str).to_numpy()).reindex(table.index))
+        table = table.sort_index()
         annotation_columns = list(table.columns)
         _replace_obs_columns(adata1, {c: pd.Categorical(table[c]) if c in COMPACT_STRING_COLS else table[c].to_numpy() for c in table.columns})
         del table
@@ -808,22 +797,17 @@ def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: s
     say("Writing outputs")
     written: Dict[str, Any] = {name: os.path.join(out_dir, file) for name, file in (
         ("adata1", "adata1.h5ad"), ("adata2", "adata2.h5ad"), ("final_dataset", "final_data_dataset"))}
-    written.update(final_parquet=None, final_csv=None, stale_final_parquet=_quarantine_stale_file(os.path.join(out_dir, "final_data.parquet")))
+    written.update(final_parquet=None, stale_final_parquet=_quarantine_stale_file(os.path.join(out_dir, "final_data.parquet")))
     _write_transcripts(store, adata1.obs, annotation_columns, written["final_dataset"])
     _write_adata1(store, _sanitize_obs_for_h5ad(adata1), written["adata1"], compression)
     _sanitize_obs_for_h5ad(adata2).write_h5ad(written["adata2"], compression=compression)
     if annotate and bool(io_config.get("cell_structure_features", False)):
-        written.update(_write_cell_tables(store, adata1, gold_data, out_dir))
+        written.update(_write_cell_tables(store, adata1, out_dir))
     if _io_should_write_figures():
-        _write_figures(store, adata1, part, written.get("cell_structure_features"), gold_data, out_dir)
+        _write_figures(store, adata1, part, written.get("cell_structure_features"), out_dir)
     counts = {"n_transcripts": int(store.cell_sizes.sum()), "n_cells": len(store.cell_names), "n_metaspots": adata1.n_obs,
-              "n_metadomains": int(adata1.uns["module5_metadomain_clustering"]["n_metadomains"]) if adata2 is not None else None}
-    written["output_guide"] = _write_output_guide(
-        out_dir,
-        counts=counts,
-        label_rule=json.loads(adata1.uns["evidence_annotation"])["label_rule"] if annotate else None,
-        primary_data_product=written["final_dataset"],
-    )
+              "n_metadomains": int(adata1.uns["module5_metadomain_clustering"]["n_metadomains"])}
+    written["output_guide"] = _write_output_guide(out_dir, counts=counts, annotation_enabled=annotate, primary_data_product=written["final_dataset"])
     if not keep_work:
         shutil.rmtree(work)
     log.info("Pipeline finished successfully | transcripts=%s | cells=%s | metaspots=%s | metadomains=%s", *counts.values())

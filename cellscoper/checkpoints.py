@@ -29,17 +29,6 @@ def _load_df_checkpoint_if_exists(path: str) -> Optional[pd.DataFrame]:
     except Exception:
         return None
 
-def _resume_raw_inputs(out_dir: str) -> Optional[Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
-    cp_spatial = _checkpoint_path(out_dir, "spatial")
-    cp_cell = _checkpoint_path(out_dir, "cell_boundaries")
-    cp_nuc = _checkpoint_path(out_dir, "nucleus_boundaries")
-    spatial_df = _load_df_checkpoint_if_exists(cp_spatial)
-    cell_df = _load_df_checkpoint_if_exists(cp_cell)
-    nuc_df = _load_df_checkpoint_if_exists(cp_nuc)
-    if spatial_df is None or cell_df is None or nuc_df is None:
-        return None
-    return spatial_df, cell_df, nuc_df
-
 def _resume_preprocessed_inputs(out_dir: str) -> Optional[Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]]:
     cp_spatial = _checkpoint_path(out_dir, "spatial_preproc")
     cp_cell = _checkpoint_path(out_dir, "cell_preproc")
@@ -52,13 +41,10 @@ def _resume_preprocessed_inputs(out_dir: str) -> Optional[Tuple[pd.DataFrame, pd
     return spatial_df, cell_df, nuc_df
 
 def _load_dataframe_checkpoint(base_dir: str, stem: str) -> Optional[pd.DataFrame]:
-    csv_path = os.path.join(base_dir, f"{stem}.csv")
     pq_path = os.path.join(base_dir, f"{stem}.parquet")
     try:
         if os.path.exists(pq_path):
             return pd.read_parquet(pq_path)
-        if os.path.exists(csv_path):
-            return pd.read_csv(csv_path)
     except Exception:
         return None
     return None
@@ -206,14 +192,8 @@ def _load_module3_membership_checkpoint(
 
         restored = point_df.copy(deep=False)
         restored[METASPOT_LOCAL_COL] = local_labels
-        chunked_metaspots = pa.chunked_array(metaspot_chunks)
-        try:
-            restored[METASPOT_COL] = pd.Series(
-                pd.arrays.ArrowStringArray(chunked_metaspots),
-                index=restored.index,
-            )
-        except (AttributeError, TypeError):
-            restored[METASPOT_COL] = chunked_metaspots.to_pandas()
+        # 与重新分段时相同的普通文字列（随后统一转成 categorical），续跑与从头跑写出的列类型才一致
+        restored[METASPOT_COL] = pa.chunked_array(metaspot_chunks).to_pandas().to_numpy()
         if int(restored[METASPOT_COL].nunique(dropna=False)) != int(
             manifest.get("n_metaspots", -1)
         ):
@@ -238,7 +218,7 @@ def _load_late_point_resume_checkpoint(
     out_dir: str,
     spatial_df: pd.DataFrame,
 ) -> Optional[pd.DataFrame]:
-    """Recover the aligned transcript-to-MetaSpot table in lite I/O mode.
+    """Recover the aligned transcript-to-MetaSpot table from the module5_final_data checkpoint.
 
     ``module5_final_data`` is deliberately persisted for resume even when the
     much larger Module 1--3 tables are omitted. It still contains every
@@ -290,12 +270,20 @@ def _load_adata_checkpoint(path: str) -> Optional[ad.AnnData]:
     except Exception:
         return None
 
+def _without_annotation(frame: pd.DataFrame) -> pd.DataFrame:
+    """``frame`` without the columns of an earlier annotation (all start with ``subcellular_``): a new annotation may
+    not produce every one of them again, and a leftover column would pass for a result of the new one."""
+    return frame.drop(columns=[c for c in frame.columns if str(c).startswith("subcellular_")])
+
+
 def _resume_build_outputs(out_dir: str) -> Optional[Tuple[ad.AnnData, Optional[ad.AnnData], Optional[pd.DataFrame]]]:
     base = _intermediate_dir(out_dir)
     a1_path = os.path.join(base, "module5_adata1.h5ad")
     adata1 = _load_adata_checkpoint(a1_path)
     if adata1 is None:
         adata1 = _load_adata_checkpoint(os.path.join(out_dir, "adata1.h5ad"))
+        if adata1 is not None:
+            adata1.obs = _without_annotation(adata1.obs)
     if adata1 is None:
         return None
     adata2 = _load_adata_checkpoint(os.path.join(base, "module6_adata2.h5ad"))
@@ -306,12 +294,13 @@ def _resume_build_outputs(out_dir: str) -> Optional[Tuple[ad.AnnData, Optional[a
     final_df = _load_dataframe_checkpoint(base, "module5_final_data")
     used_final_output = False
     if final_df is None:
-        # Lite-intermediate mode may intentionally omit the multi-million-row
-        # build table even though the final Parquet/CSV contains the same
-        # upstream membership columns. Reuse that final table for reannotation
+        # The build-table checkpoint may be missing (io.write_intermediate: false) while the final Parquet
+        # contains the same upstream membership columns. Reuse that final table for reannotation
         # only after strict MetaSpot ownership/count alignment checks.
         final_df = _load_dataframe_checkpoint(out_dir, "final_data")
         used_final_output = final_df is not None
+        if used_final_output:
+            final_df = _without_annotation(final_df)
     if final_df is None:
         return adata1, adata2, None
 
@@ -404,51 +393,28 @@ def _resume_build_outputs(out_dir: str) -> Optional[Tuple[ad.AnnData, Optional[a
             ):
                 return adata1, adata2, None
         _logging.getLogger("cellscoper").info(
-            "Resume: using aligned final_data as the build-table checkpoint "
-            "(lite-intermediate mode)"
+            "Resume: using aligned final_data as the build-table checkpoint"
         )
     return adata1, adata2, final_df
-
-def _resume_annotation_outputs(
-    out_dir: str,
-) -> Optional[
-    Tuple[
-        Optional[ad.AnnData],
-        Optional[ad.AnnData],
-        Optional[pd.DataFrame],
-    ]
-]:
-    base = _intermediate_dir(out_dir)
-    final_df = _load_dataframe_checkpoint(base, "annotated_final_csv")
-    if final_df is None:
-        return None
-    ann_adata1 = _load_adata_checkpoint(
-        os.path.join(base, "annotated_adata1.h5ad")
-    )
-    ann_adata2 = _load_adata_checkpoint(os.path.join(base, "annotated_adata2.h5ad"))
-    return ann_adata1, ann_adata2, final_df
 
 def _checkpoint_path(out_dir: str, name: str) -> str:
     return os.path.join(out_dir, f".{name}.parquet")
 
-# Global I/O switches for intermediates, set by run_pipeline and/or params.yaml
 # Process-wide I/O switches for the helpers below, set by run_pipeline for the duration of a run (None = read
 # params.yaml).
 _WRITE_INTERMEDIATE: Optional[bool] = None
-_LITE_INTERMEDIATE: Optional[bool] = None
 _WRITE_FIGURES: Optional[bool] = None
 
 
-def io_switches() -> Tuple[Optional[bool], Optional[bool], Optional[bool]]:
-    """Current (write_intermediate, lite_intermediate, write_figures) overrides."""
-    return _WRITE_INTERMEDIATE, _LITE_INTERMEDIATE, _WRITE_FIGURES
+def io_switches() -> Tuple[Optional[bool], Optional[bool]]:
+    """Current (write_intermediate, write_figures) overrides."""
+    return _WRITE_INTERMEDIATE, _WRITE_FIGURES
 
 
-def set_io_switches(write_intermediate: Optional[bool], lite_intermediate: Optional[bool],
-                    write_figures: Optional[bool]) -> None:
+def set_io_switches(write_intermediate: Optional[bool], write_figures: Optional[bool]) -> None:
     """Override the I/O switches (None = follow params.yaml)."""
-    global _WRITE_INTERMEDIATE, _LITE_INTERMEDIATE, _WRITE_FIGURES
-    _WRITE_INTERMEDIATE, _LITE_INTERMEDIATE, _WRITE_FIGURES = write_intermediate, lite_intermediate, write_figures
+    global _WRITE_INTERMEDIATE, _WRITE_FIGURES
+    _WRITE_INTERMEDIATE, _WRITE_FIGURES = write_intermediate, write_figures
 
 def _io_should_write_intermediate() -> bool:
     """Decide whether to write intermediate artifacts.
@@ -620,89 +586,23 @@ def _quarantine_stale_file(path: str) -> Optional[str]:
     os.replace(path, candidate)
     return candidate
 
-def _save_dataframe(
-    df: pd.DataFrame,
-    out_dir: str,
-    name: str,
-    *,
-    diagnostic: bool = False,
-    force_parquet: bool = False,
-):
-    """Atomically save an intermediate or compact diagnostic table."""
-    if not diagnostic and not _io_should_write_intermediate():
+def _save_dataframe(df: pd.DataFrame, out_dir: str, name: str) -> None:
+    """Atomically save an intermediate table as Parquet; skipped with io.write_intermediate: false. The old file is
+    removed first (also when nothing is written), so no checkpoint of an earlier run is left behind."""
+    path = os.path.join(_intermediate_dir(out_dir), f"{name}.parquet")
+    if os.path.exists(path):
+        os.remove(path)
+    if not _io_should_write_intermediate():
         return
-    base = _intermediate_dir(out_dir)
-    write_csv = True
-    write_pq = True
+    log = _logging.getLogger("cellscoper")
+    log.info("Saving intermediate table: %s", name)
     try:
-        _cfg = load_params_yaml()
-        io_cfg = _cfg.get('io', {}) if _cfg else {}
-        if diagnostic:
-            if not bool(io_cfg.get("write_diagnostic_tables", True)):
-                return
-            write_csv = bool(io_cfg.get("write_diagnostic_csv", True))
-            write_pq = bool(io_cfg.get("write_diagnostic_parquet", False))
-        else:
-            write_csv = bool(io_cfg.get('write_intermediate_csv', True))
-            write_pq = bool(io_cfg.get('write_intermediate_parquet', True))
+        _atomic_dataframe_write(df, path, file_format="parquet")
     except Exception as exc:
-        _logging.getLogger("cellscoper").warning(
-            "Could not read I/O settings for table %s: %s; using defaults",
-            name,
-            exc,
-        )
-    if force_parquet:
-        write_pq = True
-    if not write_csv and not write_pq:
-        _logging.getLogger("cellscoper").debug(
-            "Intermediate table disabled by I/O config: %s",
-            name,
-        )
+        log.warning("Failed to save intermediate Parquet %s: %s", path, exc)
         return
-    _logging.getLogger("cellscoper").info(
-        "Saving intermediate table: %s",
-        name,
-    )
-    written = []
-    if write_csv:
-        csv_path = os.path.join(base, f"{name}.csv")
-        try:
-            _atomic_dataframe_write(
-                df,
-                csv_path,
-                file_format="csv",
-            )
-            written.append(csv_path)
-        except Exception as exc:
-            _logging.getLogger("cellscoper").warning(
-                "Failed to save intermediate CSV %s: %s",
-                csv_path,
-                exc,
-            )
-    if write_pq:
-        try:
-            pq_path = os.path.join(base, f"{name}.parquet")
-            _atomic_dataframe_write(
-                df,
-                pq_path,
-                file_format="parquet",
-            )
-            written.append(pq_path)
-        except Exception as exc:
-            _logging.getLogger("cellscoper").warning(
-                "Failed to save intermediate Parquet %s: %s",
-                pq_path,
-                exc,
-            )
-    if written:
-        _logging.getLogger("cellscoper").info(
-            "Saved %s table | name=%s | rows=%d | columns=%d | files=%s",
-            "diagnostic" if diagnostic else "intermediate",
-            name,
-            len(df),
-            int(df.shape[1]),
-            ", ".join(written),
-        )
+    log.info("Saved intermediate table | name=%s | rows=%d | columns=%d | files=%s",
+             name, len(df), int(df.shape[1]), path)
 
 def _state_path(out_dir: str) -> str:
     return os.path.join(out_dir, "pipeline_state.json")
@@ -793,6 +693,10 @@ def _atomic_write_adata(
             os.unlink(temporary)
 
 def _save_adata(adata: ad.AnnData, out_dir: str, name: str, compression: str = "lzf"):
+    """Save an intermediate AnnData; the old file is removed first, also with io.write_intermediate: false."""
+    stale = os.path.join(_intermediate_dir(out_dir), f"{name}.h5ad")
+    if os.path.exists(stale):
+        os.remove(stale)
     if not _io_should_write_intermediate():
         return
     tmp_path = None

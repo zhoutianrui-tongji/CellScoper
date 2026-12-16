@@ -169,12 +169,8 @@ def _enforce_spatially_connected_labels(
     smoothing_iterations: int = 1,
     smoothing_min_fraction: float = 0.6,
     min_component_size: int = 20,
-    spatial_share: Optional[float] = None,
 ) -> np.ndarray:
     """Turn feature-space labels into spatially connected 2D components.
-
-    ``spatial_share`` (0-1), when given, replaces ``spatial_compactness``: the coordinate block is scaled so that it
-    carries this share of the total feature variance (isotropic in x, y, z), whatever the number of feature columns.
 
     Duplicate transcript coordinates are collapsed to one spatial site, labels
     are re-clustered with an XY-constrained Ward model when features are given,
@@ -212,7 +208,6 @@ def _enforce_spatially_connected_labels(
                 smoothing_iterations=smoothing_iterations,
                 smoothing_min_fraction=smoothing_min_fraction,
                 min_component_size=min_component_size,
-                spatial_share=spatial_share,
             )
         return out
 
@@ -320,12 +315,6 @@ def _enforce_spatially_connected_labels(
         else:
             xy_features, _ = _safe_standardize(unique_xy)
         weight = max(float(spatial_compactness), 0.0)
-        if spatial_share is not None:
-            # 坐标块方差 = share / (1 - share) × 特征块方差；特征列已逐列标准化，方差和 = 非常数列数
-            share = float(np.clip(spatial_share, 0.0, 0.95))
-            feature_var = float(np.var(site_features, axis=0).sum())
-            xy_var = float(np.var(xy_features, axis=0).sum())
-            weight = float(np.sqrt(share / (1.0 - share) * max(feature_var, 1.0) / max(xy_var, 1e-12)))
         combined_features = np.hstack(
             [
                 site_features,
@@ -512,7 +501,6 @@ def per_cell_clustering(
     show_internal_progress: bool = False,
     min_segment_points: int = 30,
     n_segmentation_features: int = 24,
-    small_backend_cells: int = 12000,
     sequential_cells: int = 256,
     spatial_connectivity_k: int = 8,
     spatial_radius_quantile: float = 0.9,
@@ -526,16 +514,13 @@ def per_cell_clustering(
     max_metaspots_per_cell: Optional[int] = None,
     parallel_chunk_cells: Optional[int] = None,
     parallel_n_jobs: Optional[int] = None,
-    use_z_location: bool = False,
-    segmentation_geometry: str = "legacy",
-    segmentation_spatial_share: float = 1.0 / 3.0,
     ) -> pd.DataFrame:
     """Module 3: split every cell side (nucleus / cytoplasm) into spatially connected MetaSpots.
 
     Spatially constrained Ward clustering of each cell side's transcripts on standardised geometry + local composition
     features (the ``n_segmentation_features`` with the largest variance), with about one MetaSpot per
     ``target_sites_per_metaspot`` distinct x-y sites (bounded by ``min/max_metaspots_per_cell``); in 3D when
-    ``use_z_location`` and z is present. Cell sides with fewer than ``min_segment_points`` transcripts form one MetaSpot.
+    every transcript of the side has a finite z. Cell sides with fewer than ``min_segment_points`` transcripts form one MetaSpot.
     """
     MIN_SUB_PTS = int(min_segment_points)
     if not isinstance(target_sites_per_metaspot, (int, float)) or int(target_sites_per_metaspot) < 1:
@@ -569,7 +554,7 @@ def per_cell_clustering(
                 min_metaspots_per_cell=min_metaspots_per_cell,
                 max_metaspots_per_cell=max_metaspots_per_cell,
             )
-        if use_z_location and "z_location" in g.columns and np.isfinite(g["z_location"].to_numpy()).all():
+        if "z_location" in g.columns and np.isfinite(g["z_location"].to_numpy()).all():
             # MetaSpots split by height too: in x-y only they spanned ~2.7 of a ~3.7 um
             # cell depth (Atera BRCA), mixing small structures with RNA above/below.
             coordinates = g[["x_location", "y_location", "z_location"]].to_numpy(np.float32, copy=False)
@@ -579,7 +564,6 @@ def per_cell_clustering(
             feature_matrix=features,
             target_n_clusters=target_count,
             spatial_compactness=spatial_compactness,
-            spatial_share=float(segmentation_spatial_share) if isotropic else None,
             connectivity_k=spatial_connectivity_k,
             radius_quantile=spatial_radius_quantile,
             radius_factor=spatial_radius_factor,
@@ -588,23 +572,8 @@ def per_cell_clustering(
             min_component_size=SPATIAL_MIN_COMPONENT_SIZE,
         )
 
-    # Select features with the highest variance. If per-row composition columns
-    # are not materialized in `point_df` (to avoid large memory), a
-    # precomputed per-cell composition DataFrame may be present in the
-    # environment and will be used when building per-transcript features.
-    # We build a modest sample by combining per-row geometry and per-cell
-    # composition (looked up) to compute variances without expanding global
-    # comp arrays.
+    # Geometry columns come from the point table; local composition comes from the Module 2 model, per cell.
     geom_cols = [c for c in gmm_cols if c in ('x_location', 'y_location', 'r_signed', 'd_cell_norm', 'd_nuc_norm', 'sin_theta', 'cos_theta', 'sin2_theta', 'cos2_theta', 'local_density')]
-    comp_cols = [c for c in gmm_cols if c not in geom_cols]
-    # isotropic：分割只用局部基因组成 + 局部密度；空间紧致性只来自 x-y(-z) 坐标，各方向等权，
-    # 坐标所占方差份额 = segmentation_spatial_share。legacy 另含径向距离（r_signed、d_nuc_norm、d_cell_norm，
-    # 胞质中三者相关 |r| ≥ 0.995）与绕核夹角（sin/cos θ、2θ），使 MetaSpot 沿绕核方向拉长。
-    if segmentation_geometry not in ("legacy", "isotropic"):
-        raise ValueError("module3.segmentation_geometry must be 'legacy' or 'isotropic'")
-    isotropic = segmentation_geometry == "isotropic"
-    if isotropic:
-        geom_cols = [c for c in geom_cols if c == 'local_density']
 
     # Per-cell MetaSpot segmentation (parallel batching)
 
@@ -712,11 +681,8 @@ def per_cell_clustering(
         local_density = None
         if composition_model is not None:
             X_comp, local_density = composition_model.transform_cell(g)
-        else:  # no Module 2 model: composition columns already in the table, missing ones as zeros
-            X_comp = g[[c for c in comp_cols if c in g.columns]].to_numpy(np.float32, copy=False)
-            if X_comp.shape[1] < len(comp_cols):
-                missing = len(comp_cols) - X_comp.shape[1]
-                X_comp = np.hstack([X_comp, np.zeros((len(g), missing), dtype=np.float32)])
+        else:  # no Module 2 model: geometry features only
+            X_comp = np.zeros((len(g), 0), dtype=np.float32)
         # geometry
         geom_use = [c for c in geom_cols if c in g.columns and c != 'local_density']
         if len(geom_use) == 0:
@@ -741,11 +707,8 @@ def per_cell_clustering(
         return cid, pd.Series(labels, index=g.index, dtype=np.int32)
 
     # Lightweight backend selection for small datasets to cut scheduler/IPC overhead
-    _force_threads = bool(os.environ.get("CELLSCOPER_FORCE_THREADS", "").strip())
     use_sequential = n_groups <= int(sequential_cells)
-    _backend = _joblib_backend()
-    if _force_threads or n_groups <= int(small_backend_cells):
-        _backend = "threading"
+    _backend = "threading" if os.environ.get("CELLSCOPER_FORCE_THREADS", "").strip() else _joblib_backend()
     if use_sequential:
         iterator = _progress_iter(range(n_groups), desc='MetaSpot segmentation (seq)', total=n_groups, show=show_internal_progress)
         labels_per_cell = pd.Series(
@@ -782,9 +745,6 @@ def per_cell_clustering(
         N_JOBS = max(1, min(int(parallel_n_jobs), available_jobs))
     else:
         N_JOBS = max(1, min(8, available_jobs))
-    # _backend already chosen above, but keep env override precedence
-    if os.environ.get("CELLSCOPER_FORCE_THREADS", "").strip():
-        _backend = "threading"
 
     # prefer larger chunk to reduce scheduler overhead
     chunk_size = max(64, _cluster_chunk_size(parallel_chunk_cells))
@@ -1131,14 +1091,6 @@ def build_adata1(point_df: pd.DataFrame, show_internal_progress: bool = False) -
         'elongation': elong, 'spread': spread, 'log_n': log_n
     }).set_index(METASPOT_COL)
     adata1.obs = adata1.obs.join(md_stats, how='left')
-    emb_cols = [c for c in point_df.columns if c.startswith('comp_emb')]
-    if len(emb_cols):
-        agg_comp = (
-            point_df.groupby(METASPOT_COL)[emb_cols + ['local_density']]
-            .agg(['mean', 'std'])
-        )
-        agg_comp.columns = [f"{a}_{b}" for a, b in agg_comp.columns]
-        adata1.obs = adata1.obs.join(agg_comp, how='left')
     return adata1
 
 def _validate_adata1_point_df_alignment(

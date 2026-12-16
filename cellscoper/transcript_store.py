@@ -86,36 +86,28 @@ def shard_bounds(counts: np.ndarray, max_transcripts: int) -> np.ndarray:
     return np.array(bounds + [len(counts)])
 
 
-def partition_input(spatial_path: str, cell_path: str, nucleus_path: str, directory: str, *, max_transcripts: int,
-                    use_input_nucleus_flags: bool) -> Dict[str, Any]:
+def partition_input(spatial_path: str, cell_path: str, nucleus_path: str, directory: str, *,
+                    max_transcripts: int) -> Dict[str, Any]:
     """Split the input into per-shard raw column files. Cells are kept as in ``pipeline.preprocess``: present in all three
-    tables and, with ``use_input_nucleus_flags``, holding both flag values. Returns the description of the partition."""
+    tables. Returns the description of the partition."""
     available = set(_table_columns(spatial_path))
     missing = {"cell_id", "x_location", "y_location", "feature_name"} - available
     if missing:
         raise ValueError(f"Missing columns in spatial file {spatial_path}: {sorted(missing)}")
     has_flag = "overlaps_nucleus" in available
-    if use_input_nucleus_flags and not has_flag:
-        raise ValueError("spatial input is missing overlaps_nucleus while module1.use_input_nucleus_flags=true")
     cell_bounds, nucleus_bounds = read_boundaries(cell_path), read_boundaries(nucleus_path)
 
     # 第一遍：每个细胞的转录本数
     book = _Codebook()
-    counts, seen = np.zeros(0, np.int64), np.zeros((0, 2), bool)
-    for batch in _batches(spatial_path, ["cell_id"] + (["overlaps_nucleus"] if use_input_nucleus_flags else [])):
+    counts = np.zeros(0, np.int64)
+    for batch in _batches(spatial_path, ["cell_id"]):
         cell = book.encode(*_dictionary(batch.column("cell_id"), "cell_id", strip=True))
         n = len(book.code)
         grown = np.zeros(n, np.int64)
         grown[:len(counts)] = counts
         counts = grown + np.bincount(cell, minlength=n)
-        if use_input_nucleus_flags:
-            seen = np.vstack([seen, np.zeros((n - len(seen), 2), bool)])
-            flag = _flags(batch.column("overlaps_nucleus"))
-            seen[cell[flag >= 0], flag[flag >= 0]] = True
     names = book.names
     keep = pd.Index(names).isin(cell_bounds["cell_id"]) & pd.Index(names).isin(nucleus_bounds["cell_id"])
-    if use_input_nucleus_flags:
-        keep &= seen.all(axis=1)
     kept = np.flatnonzero(keep)
     if not len(kept):
         raise ValueError("no cell is present in the transcript, cell boundary and nucleus boundary tables")

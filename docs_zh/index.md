@@ -7,7 +7,7 @@ title: CellScoper 中文文档
 
 <div class="intro" markdown="1">
 <div markdown="1">
-<span class="eyebrow">空间转录组亚细胞解析 &nbsp; / &nbsp; v1.0.0</span>
+<span class="eyebrow">空间转录组亚细胞解析 &nbsp; / &nbsp; v1.1.0</span>
 
 # ![CellScoper](brand/CellScoper-logo-light.svg#only-light)![CellScoper](brand/CellScoper-logo-dark.svg#only-dark) { #cellscoper }
 

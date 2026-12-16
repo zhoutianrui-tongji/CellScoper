@@ -50,7 +50,6 @@ report = json.loads((out / "evidence_annotation_report.json").read_text())
 
 print("Run status:", manifest["status"])
 print("Counts:", manifest["outputs"]["counts"])
-print("Label rule:", report["label_rule"])
 print("Resolution:", report["resolution"])
 print("Supported structures:", report["supported_structures"])
 ```

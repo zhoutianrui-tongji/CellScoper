@@ -91,6 +91,7 @@ def render(run: Path, boundaries: Path, output: Path) -> None:
         "Cytosol": "#d7dfe9",
         "ER": "#008399",
         "OMM": "#d6466d",
+        "Mitochondria": "#d6466d",
         "Lamina": "#d48a00",
         "Nuclear Speckle": "#84429f",
         "Nucleolus": "#34236e",

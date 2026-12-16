@@ -7,8 +7,7 @@ LENS_REP = "X_lens"  # LENS embedding z (32-d); its diagnostics, decoder and nul
 
 # 转录本表中行数巨大但取值重复的文字列：运行时用 categorical 存（每行一个整数），写 Parquet 时还原成普通文字
 COMPACT_STRING_COLS = (
-    "cell_id", METASPOT_COL, "subcellular_broad_compartment", "subcellular_annotation_placed", "subcellular_annotation",
-    "subcellular_annotation_validated", "subcellular_annotation_exploratory", "subcellular_annotation_support",
+    "cell_id", METASPOT_COL, "subcellular_broad_compartment", "subcellular_annotation", "subcellular_annotation_support",
     "subcellular_annotation_domain",
 )
 

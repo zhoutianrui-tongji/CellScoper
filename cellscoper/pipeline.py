@@ -1,7 +1,6 @@
 from .runtime import _coerce_pos_int, _joblib_backend, _MAX_SAFE_BLAS_THREADS, _preferred_n_jobs, _replace_frame_columns, _replace_obs_columns
-from typing import Any, Callable, cast, Dict, List, Literal, Mapping, Optional, Tuple, Union
+from typing import Any, Callable, cast, Dict, List, Literal, Mapping, Optional, Tuple
 import functools
-import json
 import logging as _logging
 import os
 import anndata as ad
@@ -19,15 +18,11 @@ from .checkpoints import (
     _intermediate_dir,
     _io_should_write_figures,
     _load_adata_checkpoint,
-    _load_dataframe_checkpoint,
     _load_late_point_resume_checkpoint,
     _load_module3_membership_checkpoint,
     _load_state,
-    _quarantine_stale_file,
-    _resume_annotation_outputs,
     _resume_build_outputs,
     _resume_preprocessed_inputs,
-    _resume_raw_inputs,
     _sanitize_obs_for_h5ad,
     _save_adata,
     _save_dataframe,
@@ -39,93 +34,41 @@ from .run_figures import FIGURES_DIR, plot_lens_training
 from .composition import _LocalCompositionModel, build_composition_embeddings
 from .config import fingerprint_modules_set, fingerprint_stage, load_params_yaml, resolve_annotation_configuration
 from .geometry import build_point_geometry_v2
-from .io import ensure_dir, load_checkpoint, read_boundaries, read_spatial_transcripts, save_checkpoint
+from .io import read_boundaries, read_spatial_transcripts, save_checkpoint
 from .keys import COMPACT_STRING_COLS, METASPOT_COL, METASPOT_LOCAL_COL, LENS_REP, TRANSCRIPT_WORKING_COLS
 from .logging_utils import setup_logger
-from .metadomains import _compute_gene_embedding, build_adata2_from_adata1_and_pointdf, run_module5_simple
+from .metadomains import _compute_gene_embedding, build_adata2_from_adata1, run_module5_simple
 from .metaspots import (
     _metaspot_segmentation_audit,
     _validate_adata1_point_df_alignment,
     build_adata1,
     per_cell_clustering,
 )
-from .outputs import _atomic_partitioned_parquet_write, _compact_final_adata1_for_write, _write_output_guide
+from .outputs import _write_output_guide
 from .provenance import (
     atomic_write_json,
     build_input_provenance,
     bundled_reference_provenance,
     sha256_mapping,
+    source_files_sha256,
     source_tree_provenance,
 )
-from .reference import _load_reference_scores
 from .spatial_gene_embedding import GENE_EMBEDDING_REP
 
 
-def load_inputs(
-    spatial_path: str,
-    cell_boundaries_path: str,
-    nucleus_boundaries_path: str,
-    out_dir: str,
-    resume: bool,
-    save_intermediate: bool,
-    *,
-    reuse_cached_inputs: Optional[bool] = None,
-):
-    """Load raw inputs and optionally maintain raw-input checkpoints.
-
-    ``resume`` controls whether raw checkpoints are persisted. Reuse is a
-    separate decision: when provenance selects ``load_inputs`` as the first
-    stage to rerun, existing checkpoints are stale and must be overwritten
-    from the source paths.
-    """
-    cp_spatial = _checkpoint_path(out_dir, "spatial")
-    cp_cell = _checkpoint_path(out_dir, "cell_boundaries")
-    cp_nuc = _checkpoint_path(out_dir, "nucleus_boundaries")
-    cache_inputs = bool(resume or save_intermediate)
-    reuse_cached_inputs = (
-        bool(resume)
-        if reuse_cached_inputs is None
-        else bool(reuse_cached_inputs)
-    )
-
-    if reuse_cached_inputs and os.path.exists(cp_spatial):
-        spatial_df = load_checkpoint(cp_spatial)
-    else:
-        spatial_df = read_spatial_transcripts(spatial_path)
-        if cache_inputs:
-            save_checkpoint(spatial_df, cp_spatial)
-
-    if reuse_cached_inputs and os.path.exists(cp_cell):
-        cell_df = load_checkpoint(cp_cell)
-    else:
-        cell_df = read_boundaries(cell_boundaries_path)
-        if cache_inputs:
-            save_checkpoint(cell_df, cp_cell)
-
-    if reuse_cached_inputs and os.path.exists(cp_nuc):
-        nucleus_df = load_checkpoint(cp_nuc)
-    else:
-        nucleus_df = read_boundaries(nucleus_boundaries_path)
-        if cache_inputs:
-            save_checkpoint(nucleus_df, cp_nuc)
-
-    return spatial_df, cell_df, nucleus_df
+def load_inputs(spatial_path: str, cell_boundaries_path: str, nucleus_boundaries_path: str):
+    """Read the three input tables from their source paths. No copy is kept: the sources are fingerprinted by content,
+    so a resumed run reads them again when preprocessing has to be redone."""
+    return (read_spatial_transcripts(spatial_path), read_boundaries(cell_boundaries_path),
+            read_boundaries(nucleus_boundaries_path))
 
 def preprocess(
     spatial_df: pd.DataFrame,
     cell_df: pd.DataFrame,
     nucleus_df: pd.DataFrame,
-    show_internal_progress: bool = False,
-    use_input_nucleus_flags: bool = True,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
-    """Align input cells without leaking unused nuclear truth into selection.
-
-    When input nuclear flags are part of Module 1, retain the historical
-    requirement that a cell contain both nuclear and non-nuclear transcripts.
-    When geometry is recomputed from polygons, select only on membership in the
-    three input tables; ``overlaps_nucleus`` then has no influence on the sample.
-    """
-    del show_internal_progress  # reserved for future streaming validation
+    """Keep the cells present in all three input tables. Nucleus membership is recomputed from the polygons, so the
+    input ``overlaps_nucleus`` has no influence on the sample."""
     # Per-row work runs on integer cell codes: sets and string groupbys over the
     # ~3e8 rows of a Xenium 5K slide took minutes.
     row_cell, cell_values = pd.factorize(spatial_df["cell_id"])
@@ -134,19 +77,6 @@ def preprocess(
         & set(cell_df["cell_id"].dropna())
         & set(nucleus_df["cell_id"].dropna())
     )
-
-    if use_input_nucleus_flags:
-        if "overlaps_nucleus" not in spatial_df.columns:
-            raise ValueError(
-                "spatial input is missing overlaps_nucleus while "
-                "module1.use_input_nucleus_flags=true"
-            )
-        # Two distinct non-missing flag values per cell, as nunique(dropna=True) == 2.
-        flag_codes, _ = pd.factorize(spatial_df["overlaps_nucleus"])
-        seen = np.zeros((len(cell_values), max(int(flag_codes.max()) + 1, 1)), dtype=bool)
-        present = (row_cell >= 0) & (flag_codes >= 0)
-        seen[row_cell[present], flag_codes[present]] = True
-        common_cells &= set(cell_values[seen.sum(axis=1) == 2])
 
     keep_cell = pd.Index(cell_values).isin(list(common_cells))
     spatial_df = spatial_df[(row_cell >= 0) & keep_cell[np.maximum(row_cell, 0)]].copy()
@@ -200,7 +130,6 @@ def module3_options(_m3: Mapping[str, Any]) -> Dict[str, Any]:
     return dict(
         min_segment_points=int(_m3.get('min_segment_points', 30)),
         n_segmentation_features=int(_m3.get('n_segmentation_features', 24)),
-        small_backend_cells=int(_m3.get('small_backend_cells', 12000)),
         sequential_cells=int(_m3.get('sequential_cells', 256)),
         spatial_connectivity_k=int(_m3.get('spatial_connectivity_k', 8)),
         spatial_radius_quantile=float(_m3.get('spatial_radius_quantile', 0.9)),
@@ -216,14 +145,22 @@ def module3_options(_m3: Mapping[str, Any]) -> Dict[str, Any]:
         max_metaspots_per_cell=_m3_max_metaspots_per_cell,
         parallel_chunk_cells=int(_m3['parallel_chunk_cells']) if isinstance(_m3.get('parallel_chunk_cells'), (int, float)) else None,
         parallel_n_jobs=int(_m3['parallel_n_jobs']) if isinstance(_m3.get('parallel_n_jobs'), (int, float)) else None,
-        use_z_location=bool(_m3.get('use_z_location', True)),
-        segmentation_geometry=str(_m3.get('segmentation_geometry', 'legacy')),
-        segmentation_spatial_share=float(_m3.get('segmentation_spatial_share', 1.0 / 3.0)),
     )
 
 
 # Module dependency order: M1 geometry, M2 composition, M3 MetaSpots, M4 adata1, M5 MetaDomains (+ LENS), M6 adata2.
 MODULE_ORDER = ["m1", "m2", "m3", "m4", "m5", "m6"]
+# 决定 Module 3 分段结果的源文件（读入、外来转录本、几何、组成模型、分段）
+MEMBERSHIP_SOURCE_FILES = ("io.py", "spillover.py", "geometry.py", "composition.py", "metaspots.py")
+
+
+def _report_module_done(name: str, recomputed: bool, first_run: bool,
+                        progress_callback: Optional[Callable[[str], None]]) -> None:
+    """One "Module N · Done" line in the log and the progress display; resumed runs say cache or recomputed."""
+    suffix = "" if (first_run and recomputed) else (" (recomputed)" if recomputed else " (cache)")
+    _logging.getLogger("cellscoper").info("%s · Done%s", name, suffix)
+    if progress_callback:
+        progress_callback(f"{name} · Done{suffix}")
 
 def build_anndata(spatial_df: pd.DataFrame,
                   cell_df: pd.DataFrame,
@@ -232,11 +169,13 @@ def build_anndata(spatial_df: pd.DataFrame,
                   progress_callback: Optional[Callable[[str], None]] = None,
                   out_dir: Optional[str] = None,
                   fingerprint_context: Optional[Mapping[str, Any]] = None,
+                  resume: bool = True,
                   ) -> Tuple[ad.AnnData, Optional[ad.AnnData], pd.DataFrame]:
-    # Fine-grained resume within build_anndata
+    """Modules 1-6. With ``resume``, modules whose fingerprints are unchanged are read from their checkpoints;
+    without it every module is recomputed (checkpoints are still written)."""
     if out_dir is None:
         out_dir = os.getcwd()
-    state_prev = _load_state(out_dir) or {}
+    state_prev = (_load_state(out_dir) or {}) if resume else {}
     # Fingerprints decide which checkpoints may be reused, so an unreadable
     # configuration must stop the run instead of fingerprinting an empty one.
     cfg = load_params_yaml()
@@ -245,15 +184,16 @@ def build_anndata(spatial_df: pd.DataFrame,
         context=fingerprint_context,
     )
     # Compact M3 membership is a semantic data artifact. Its reuse depends on
-    # the inputs and M1-M3 parameters/schema, not on unrelated source edits in
-    # later modules (the normal module fingerprints intentionally include the
-    # whole source-tree provenance).
+    # the inputs, the M1-M3 parameters and the M1-M3 source files, not on
+    # source edits in later modules (the normal module fingerprints include the
+    # whole source tree).
     membership_fingerprint_context = {
         "inputs": (
             fingerprint_context.get("inputs")
             if isinstance(fingerprint_context, Mapping)
             else None
-        )
+        ),
+        "code": source_files_sha256(os.path.dirname(__file__), MEMBERSHIP_SOURCE_FILES),
     }
     membership_mod_fps = fingerprint_modules_set(
         cfg,
@@ -272,14 +212,10 @@ def build_anndata(spatial_df: pd.DataFrame,
             break
     def _mod_lt(m: str, target: str) -> bool:
         return module_order.index(m) < module_order.index(target)
-    try:
-        import logging as _logging
-        _logging.getLogger("cellscoper").info("Fine-grained resume: start module %s", start_mod)
-    except Exception:
-        pass
+    _logging.getLogger("cellscoper").info("Fine-grained resume: start module %s", start_mod)
     # A downstream checkpoint is reusable only while every earlier module in
     # this invocation also came from its matching checkpoint.  With
-    # lite_intermediate enabled, an upstream DataFrame cache may be absent even
+    # only the late point table is kept, an upstream cache may be absent even
     # though a later AnnData cache exists.  Recomputing the upstream module can
     # renumber MetaSpots, so loading any later cache would silently cross-wire
     # expression and geometry.
@@ -298,22 +234,9 @@ def build_anndata(spatial_df: pd.DataFrame,
 
     # Use unique cell ids to avoid row-level list blow-up (can be hundreds of millions).
     sampled_cell_ids = pd.unique(spatial_df['cell_id'])
-    # Read Module 1 geometry options
-    _m1_include_dir = True
-    # Fallbacks match the packaged params.yaml. Invalid values raise: silently
-    # reverting to defaults here could switch nuclear membership back to the
-    # input truth column.
-    _m1_use_input_nucleus_flags = False
+    # Module 1 geometry options (fallbacks match the packaged params.yaml)
     _m1_winsor = (1, 99)
-    _m1_boundary_distance = "vertex"
     _m1 = (cfg or {}).get('module1', {}) or {}
-    _m1_boundary_distance = str(
-        _m1.get('boundary_distance', _m1_boundary_distance)
-    )
-    _m1_include_dir = bool(_m1.get('include_directional', _m1_include_dir))
-    _m1_use_input_nucleus_flags = bool(
-        _m1.get('use_input_nucleus_flags', _m1_use_input_nucleus_flags)
-    )
     _m1_winsor = (
         int(_m1.get('winsor_perc_low', _m1_winsor[0])),
         int(_m1.get('winsor_perc_high', _m1_winsor[1])),
@@ -321,34 +244,8 @@ def build_anndata(spatial_df: pd.DataFrame,
     # Module 1: geometry features (resume if unchanged and cache exists)
     point_df = None
     _m1_recomputed = False
-    if _mod_lt('m1', start_mod):
-        # try load cache
-        pd_cache = _load_dataframe_checkpoint(_intermediate_dir(out_dir), "module1_point_features")
-        if pd_cache is not None:
-            if progress_callback: progress_callback("Resume: load Module 1 cache")
-            try:
-                import logging as _logging
-                _logging.getLogger("cellscoper").info("Resume: using Module 1 cache (module1_point_features)")
-            except Exception:
-                pass
-            point_df = pd_cache
-        elif _late_point_df_cache is not None:
-            point_df = _late_point_df_cache
-        else:
-            if progress_callback: progress_callback("Module 1 · Geometry Features")
-            point_df = build_point_geometry_v2(
-                transcripts_df=spatial_df,
-                nucleus_boundaries_df=nucleus_df,
-                cell_boundaries_df=cell_df,
-                sampled_cells=sampled_cell_ids,
-                include_directional=_m1_include_dir,
-                use_input_nucleus_flags=_m1_use_input_nucleus_flags,
-                winsor_perc=_m1_winsor,
-                show_internal_progress=show_internal_progress,
-                boundary_distance=_m1_boundary_distance,
-            )
-            _save_dataframe(point_df, out_dir, "module1_point_features")
-            _m1_recomputed = True
+    if _mod_lt('m1', start_mod) and _late_point_df_cache is not None:
+        point_df = _late_point_df_cache
     else:
         if progress_callback: progress_callback("Module 1 · Geometry Features")
         point_df = build_point_geometry_v2(
@@ -356,29 +253,12 @@ def build_anndata(spatial_df: pd.DataFrame,
             nucleus_boundaries_df=nucleus_df,
             cell_boundaries_df=cell_df,
             sampled_cells=sampled_cell_ids,
-            include_directional=_m1_include_dir,
-            use_input_nucleus_flags=_m1_use_input_nucleus_flags,
             winsor_perc=_m1_winsor,
-            show_internal_progress=show_internal_progress,
-            boundary_distance=_m1_boundary_distance,
         )
-        _save_dataframe(point_df, out_dir, "module1_point_features")
         _m1_recomputed = True
     if _m1_recomputed:
         _cache_chain_valid = False
-    # Report Module 1 completion
-    try:
-        import logging as _logging
-        _suf = None if (_first_run and _m1_recomputed) else ("recomputed" if _m1_recomputed else "cache")
-        _logging.getLogger("cellscoper").info("Module 1 · Done%s", (f" ({_suf})" if _suf else ""))
-    except Exception:
-        pass
-    if progress_callback:
-        try:
-            _suf = None if (_first_run and _m1_recomputed) else ("recomputed" if _m1_recomputed else "cache")
-            progress_callback("Module 1 · Done" + (f" ({_suf})" if _suf else ""))
-        except Exception:
-            pass
+    _report_module_done("Module 1", _m1_recomputed, _first_run, progress_callback)
     # Module 2: composition embeddings (+gmm features)
     # Module 2 only selects the columns it needs inside per-cell blocks. Passing
     # the original table avoids copying hundreds of millions of rows up front.
@@ -387,83 +267,18 @@ def build_anndata(spatial_df: pd.DataFrame,
     gmm_cols: List[str] = []
     composition_model: Optional[_LocalCompositionModel] = None
     _m2_recomputed = False
-    if _mod_lt('m2', start_mod) and _cache_chain_valid:
-        pd_cache = _load_dataframe_checkpoint(_intermediate_dir(out_dir), "module2_point_df")
-        if pd_cache is None and _late_point_df_cache is not None:
-            pd_cache = _late_point_df_cache
-        if pd_cache is not None:
-            if progress_callback: progress_callback("Resume: load Module 2 cache")
-            try:
-                import logging as _logging
-                _logging.getLogger("cellscoper").info("Resume: using Module 2 cache (module2_point_df)")
-            except Exception:
-                pass
-            point_df = pd_cache
-            _geom = ['r_signed', 'd_cell_norm', 'd_nuc_norm']
-            _ang = ['sin_theta', 'cos_theta', 'sin2_theta', 'cos2_theta']
-            _geom = [c for c in _geom + _ang if c in point_df.columns]
-            gmm_cols = [c for c in point_df.columns if str(c).startswith("gmm_feat_")]
-            if len(gmm_cols) == 0:
-                # New low-memory path: Module 2 no longer materializes gmm_feat_*.
-                _comp = [c for c in point_df.columns if str(c).startswith('comp_emb')]
-                _ld = ['local_density'] if 'local_density' in point_df.columns else []
-                gmm_cols = _geom + _comp + _ld
-            model_path = os.path.join(_intermediate_dir(out_dir), "module2_local_composition.joblib")
-            try:
-                import joblib
-                if os.path.exists(model_path):
-                    composition_model = joblib.load(model_path)
-                    gmm_cols = _geom + composition_model.feature_names + ['local_density']
-            except Exception:
-                composition_model = None
-            if composition_model is None and _late_point_df_cache is None:
-                _, gmm_cols, rebuilt_model = build_composition_embeddings(
-                    point_df,
-                    _m2_source_df,
-                    sampled_cell_ids,
-                    show_internal_progress=show_internal_progress,
-                )
-                if isinstance(rebuilt_model, _LocalCompositionModel):
-                    composition_model = rebuilt_model
-                    try:
-                        import joblib
-                        joblib.dump(composition_model, model_path)
-                    except Exception:
-                        pass
-        else:
-            if progress_callback: progress_callback("Module 2 · Composition Embeddings")
-            point_df, gmm_cols, composition_model = build_composition_embeddings(point_df, _m2_source_df, sampled_cell_ids, show_internal_progress=show_internal_progress)
-            try:
-                import joblib
-                joblib.dump(composition_model, os.path.join(_intermediate_dir(out_dir), "module2_local_composition.joblib"))
-            except Exception:
-                pass
-            _save_dataframe(point_df, out_dir, "module2_point_df")
-            _m2_recomputed = True
+    if _mod_lt('m2', start_mod) and _cache_chain_valid and _late_point_df_cache is not None:
+        # Module 3 is then read from the same late point table, so the Module 2 model is not needed.
+        if progress_callback: progress_callback("Resume: load Module 2 cache")
+        _logging.getLogger("cellscoper").info("Resume: using Module 2 results from the late point-table checkpoint")
+        point_df = _late_point_df_cache
     else:
         if progress_callback: progress_callback("Module 2 · Composition Embeddings")
-        point_df, gmm_cols, composition_model = build_composition_embeddings(point_df, _m2_source_df, sampled_cell_ids, show_internal_progress=show_internal_progress)
-        try:
-            import joblib
-            joblib.dump(composition_model, os.path.join(_intermediate_dir(out_dir), "module2_local_composition.joblib"))
-        except Exception:
-            pass
-        _save_dataframe(point_df, out_dir, "module2_point_df")
+        point_df, gmm_cols, composition_model = build_composition_embeddings(point_df, _m2_source_df, show_internal_progress=show_internal_progress)
         _m2_recomputed = True
     if _m2_recomputed:
         _cache_chain_valid = False
-    try:
-        import logging as _logging
-        _suf = None if (_first_run and _m2_recomputed) else ("recomputed" if _m2_recomputed else "cache")
-        _logging.getLogger("cellscoper").info("Module 2 · Done%s", (f" ({_suf})" if _suf else ""))
-    except Exception:
-        pass
-    if progress_callback:
-        try:
-            _suf = None if (_first_run and _m2_recomputed) else ("recomputed" if _m2_recomputed else "cache")
-            progress_callback("Module 2 · Done" + (f" ({_suf})" if _suf else ""))
-        except Exception:
-            pass
+    _report_module_done("Module 2", _m2_recomputed, _first_run, progress_callback)
     # Module 3: per-cell MetaSpot segmentation
     # Module 3 options (defaults match the packaged params.yaml)
     _m3 = (load_params_yaml() or {}).get('module3', {}) or {}
@@ -474,10 +289,8 @@ def build_anndata(spatial_df: pd.DataFrame,
     _m3_compact_reused = False
     pd_cache = None
     if _mod_lt('m3', start_mod) and _cache_chain_valid:
-        pd_cache = _load_dataframe_checkpoint(_intermediate_dir(out_dir), "module3_point_df")
-        if pd_cache is None and _late_point_df_cache is not None:
-            pd_cache = _late_point_df_cache
-    if pd_cache is None:
+        pd_cache = _late_point_df_cache
+    if pd_cache is None and resume:
         pd_cache = _load_module3_membership_checkpoint(
             point_df,
             out_dir,
@@ -490,7 +303,7 @@ def build_anndata(spatial_df: pd.DataFrame,
         point_df = pd_cache
         _logging.getLogger("cellscoper").info(
             "Resume: using %s Module 3 checkpoint",
-            "compact membership" if _m3_compact_reused else "full point-table",
+            "compact membership" if _m3_compact_reused else "late point-table",
         )
     else:
         if progress_callback: progress_callback("Module 3 · MetaSpot Segmentation")
@@ -501,7 +314,6 @@ def build_anndata(spatial_df: pd.DataFrame,
             show_internal_progress=show_internal_progress,
             **_m3_options,
         )
-        _save_dataframe(point_df, out_dir, "module3_point_df")
         _m3_recomputed = True
     if _m3_recomputed:
         _cache_chain_valid = False
@@ -513,15 +325,11 @@ def build_anndata(spatial_df: pd.DataFrame,
     if show_internal_progress:
         msg = f"<< Done: Module 3 (MetaSpot segmentation) in {_dt_m3:0.2f}s" + (f" (cells={_cells})" if _cells is not None else "")
         print(msg)
-    try:
-        import logging as _logging
-        _logging.getLogger("cellscoper").info(
-            "Module 3 segmentation done in %.2fs%s",
-            _dt_m3,
-            (f" (cells={_cells})" if _cells is not None else ""),
-        )
-    except Exception:
-        pass
+    _logging.getLogger("cellscoper").info(
+        "Module 3 segmentation done in %.2fs%s",
+        _dt_m3,
+        (f" (cells={_cells})" if _cells is not None else ""),
+    )
     _audit_t0 = _time.perf_counter()
     if progress_callback:
         try:
@@ -534,25 +342,10 @@ def build_anndata(spatial_df: pd.DataFrame,
         _cells,
     )
     try:
-        segmentation_audit = (
-            _load_dataframe_checkpoint(
-                _intermediate_dir(out_dir),
-                "module3_metaspot_segmentation_audit",
-            )
-            if _m3_compact_reused
-            else None
+        segmentation_audit = _metaspot_segmentation_audit(
+            point_df,
+            **{k: _m3_options[k] for k in METASPOT_COUNT_OPTIONS},
         )
-        if segmentation_audit is None:
-            segmentation_audit = _metaspot_segmentation_audit(
-                point_df,
-                **{k: _m3_options[k] for k in METASPOT_COUNT_OPTIONS},
-            )
-            _save_dataframe(
-                segmentation_audit,
-                out_dir,
-                "module3_metaspot_segmentation_audit",
-                diagnostic=True,
-            )
         _logging.getLogger("cellscoper").info(
             "Module 3 audit: MetaSpots/cell median=%.1f, "
             "actual/requested median=%.3f, "
@@ -624,12 +417,6 @@ def build_anndata(spatial_df: pd.DataFrame,
         n_metaspots=int(point_df[METASPOT_COL].nunique()),
         n_transcripts=int(len(point_df)),
     ).to_dict()
-    if not bool(execution_plan.get("full_diagnostics", True)):
-        _logging.getLogger("cellscoper").info(
-            "Streaming profile: disabling full diagnostic tables; "
-            "downstream figures follow io.write_intermediate_figures=%s",
-            _io_should_write_figures(),
-        )
     # Module 4: adata1 from point_df (derived; rerun if m1–m3 changed)
     _m4_recomputed = False
     if (
@@ -650,11 +437,7 @@ def build_anndata(spatial_df: pd.DataFrame,
                 a1_cache = None
         if a1_cache is not None:
             if progress_callback: progress_callback("Resume: load Module 4 cache")
-            try:
-                import logging as _logging
-                _logging.getLogger("cellscoper").info("Resume: using Module 4 cache (module4_adata1.h5ad)")
-            except Exception:
-                pass
+            _logging.getLogger("cellscoper").info("Resume: using Module 4 cache (module4_adata1.h5ad)")
             adata1 = a1_cache
         else:
             if progress_callback: progress_callback("Module 4 · Build Per-cell Feature Table (adata1)")
@@ -680,20 +463,7 @@ def build_anndata(spatial_df: pd.DataFrame,
         "Module 4 MetaSpot alignment validated (%d MetaSpots)",
         adata1.n_obs,
     )
-    if _m4_recomputed:
-        _cache_chain_valid = False
-    try:
-        import logging as _logging
-        _suf = None if (_first_run and _m4_recomputed) else ("recomputed" if _m4_recomputed else "cache")
-        _logging.getLogger("cellscoper").info("Module 4 · Done%s", (f" ({_suf})" if _suf else ""))
-    except Exception:
-        pass
-    if progress_callback:
-        try:
-            _suf = None if (_first_run and _m4_recomputed) else ("recomputed" if _m4_recomputed else "cache")
-            progress_callback("Module 4 · Done" + (f" ({_suf})" if _suf else ""))
-        except Exception:
-            pass
+    _report_module_done("Module 4", _m4_recomputed, _first_run, progress_callback)
 
     if int(execution_plan["n_metaspots"]) != int(adata1.n_obs):
         raise RuntimeError(
@@ -721,48 +491,14 @@ def build_anndata(spatial_df: pd.DataFrame,
 
 
     # Module 5: GE, LENS and MetaDomains (allow resume)
-    _m5_recomputed = False
-    if _mod_lt('m5', start_mod) and _cache_chain_valid:
-        a1_cache = _load_adata_checkpoint(os.path.join(_intermediate_dir(out_dir), "module5_adata1.h5ad"))
-        pd_cache = _load_dataframe_checkpoint(_intermediate_dir(out_dir), "module5_point_df")
-        if a1_cache is not None and pd_cache is not None:
-            if progress_callback: progress_callback("Resume: load Module 5 cache")
-            try:
-                import logging as _logging
-                _logging.getLogger("cellscoper").info("Resume: using Module 5 cache (module5_adata1.h5ad, module5_point_df)")
-            except Exception:
-                pass
-            adata1 = a1_cache
-            point_df = pd_cache
-            diag_simple = None
-        else:
-            if progress_callback: progress_callback("Module 5 · LENS and MetaDomains")
-            adata1, diag_simple = run_module5_simple(
-                adata1,
-                point_df,
-                show_internal_progress=show_internal_progress,
-                progress_callback=progress_callback,
-            )
-            _m5_recomputed = True
-    else:
-        if progress_callback: progress_callback("Module 5 · LENS and MetaDomains")
-        adata1, diag_simple = run_module5_simple(
-            adata1,
-            point_df,
-            show_internal_progress=show_internal_progress,
-            progress_callback=progress_callback,
-        )
-        _m5_recomputed = True
-    if _m5_recomputed:
-        _cache_chain_valid = False
-        _save_lens_training(adata1.uns.get("lens"), out_dir or os.getcwd())
-    # Stats: transcripts count per meta-domain
-    try:
-        vc = point_df.groupby("meta-domain")["transcript_id"].count()
-        stats = vc.describe().to_frame(name="value")
-        _save_dataframe(stats.reset_index(), out_dir or os.getcwd(), "module5_domain_transcript_stats")
-    except Exception:
-        pass
+    if progress_callback: progress_callback("Module 5 · LENS and MetaDomains")
+    adata1, _ = run_module5_simple(
+        adata1,
+        point_df,
+        show_internal_progress=show_internal_progress,
+        progress_callback=progress_callback,
+    )
+    _save_lens_training(adata1.uns.get("lens"), out_dir or os.getcwd())
     # Expose the canonical MetaSpot identifier for downstream joins.
     if METASPOT_COL not in adata1.obs.columns:
         adata1.obs = adata1.obs.copy()
@@ -776,80 +512,18 @@ def build_anndata(spatial_df: pd.DataFrame,
         on=METASPOT_COL,
         how="left",
     )
-    try:
-        _save_dataframe(point_df, out_dir, "module5_point_df")
-    except Exception:
-        pass
-    try:
-        import logging as _logging
-        _suf = None if (_first_run and _m5_recomputed) else ("recomputed" if _m5_recomputed else "cache")
-        _logging.getLogger("cellscoper").info("Module 5 · Done%s", (f" ({_suf})" if _suf else ""))
-    except Exception:
-        pass
-    if progress_callback:
-        try:
-            _suf = None if (_first_run and _m5_recomputed) else ("recomputed" if _m5_recomputed else "cache")
-            progress_callback("Module 5 · Done" + (f" ({_suf})" if _suf else ""))
-        except Exception:
-            pass
+    _report_module_done("Module 5", True, _first_run, progress_callback)
 
-    # Module 6: Build adata2 from adata1 + meta-domains
-    # Module 6: adata2 (allow resume)
-    _m6_recomputed = False
-    if _mod_lt('m6', start_mod) and _cache_chain_valid:
-        a2_cache = _load_adata_checkpoint(os.path.join(_intermediate_dir(out_dir), "module6_adata2.h5ad"))
-        if a2_cache is not None:
-            if progress_callback: progress_callback("Resume: load Module 6 cache")
-            try:
-                import logging as _logging
-                _logging.getLogger("cellscoper").info("Resume: using Module 6 cache (module6_adata2.h5ad)")
-            except Exception:
-                pass
-            adata2 = a2_cache
-        else:
-            if progress_callback: progress_callback("Module 6 · Aggregate Domains into Cluster Feature Table (adata2)")
-            adata2 = build_adata2_from_adata1_and_pointdf(
-                adata1,
-                point_df,
-                show_internal_progress=show_internal_progress,
-                progress_callback=progress_callback,
-            )
-            _m6_recomputed = True
-    else:
-        if progress_callback: progress_callback("Module 6 · Aggregate Domains into Cluster Feature Table (adata2)")
-        adata2 = build_adata2_from_adata1_and_pointdf(
-            adata1,
-            point_df,
-            show_internal_progress=show_internal_progress,
-            progress_callback=progress_callback,
-        )
-        _m6_recomputed = True
-    if _m6_recomputed:
-        _cache_chain_valid = False
-    try:
-        _cfg = load_params_yaml()
-        save_shape = bool((_cfg.get('module6', {}) if _cfg else {}).get('save_shape_summary', True))
-        if save_shape:
-            # log basic adata2 shape
-            df = pd.DataFrame({"n_obs":[adata2.n_obs],"n_vars":[adata2.n_vars]})
-            _save_dataframe(df, out_dir or os.getcwd(), "module6_adata2_shape")
-    except Exception:
-        pass
-    try:
-        import logging as _logging
-        _suf = None if (_first_run and _m6_recomputed) else ("recomputed" if _m6_recomputed else "cache")
-        _logging.getLogger("cellscoper").info("Module 6 · Done%s", (f" ({_suf})" if _suf else ""))
-    except Exception:
-        pass
-    if progress_callback:
-        try:
-            _suf = None if (_first_run and _m6_recomputed) else ("recomputed" if _m6_recomputed else "cache")
-            progress_callback("Module 6 · Done" + (f" ({_suf})" if _suf else ""))
-        except Exception:
-            pass
+    # Module 6: adata2 from adata1 + MetaDomains (always recomputed, since Module 5 always is)
+    if progress_callback: progress_callback("Module 6 · Aggregate Domains into Cluster Feature Table (adata2)")
+    adata2 = build_adata2_from_adata1(
+        adata1,
+        show_internal_progress=show_internal_progress,
+        progress_callback=progress_callback,
+    )
+    _report_module_done("Module 6", True, _first_run, progress_callback)
 
-    final_csv = point_df.copy()
-    return adata1, adata2, final_csv
+    return adata1, adata2, point_df
 
 
 def _run_pipeline_impl(
@@ -857,12 +531,8 @@ def _run_pipeline_impl(
     cell_boundaries_path: str,
     nucleus_boundaries_path: str,
     out_dir: str,
-    gold_data: Optional[Union[str, pd.DataFrame]] = None,
     resume: bool = True,
     save_intermediate: Optional[bool] = None,
-    lite_intermediate: Optional[bool] = None,
-    final_format: Optional[Literal["parquet","csv"]] = None,
-    compression: Optional[str] = None,
     resume_from: Optional[Literal[
         "load_inputs",
         "preprocess",
@@ -872,8 +542,6 @@ def _run_pipeline_impl(
     ]] = None,
     show_internal_progress: bool = False,
     enable_annotation: Optional[bool] = None,
-    annotation_method: Optional[str] = None,
-    resume_policy: Optional[Literal["auto","minimal","force"]] = None,
     dry_run_diff: bool = False,
     progress_callback: Optional[Callable[[str], None]] = None,
     input_provenance: Optional[Mapping[str, Any]] = None,
@@ -883,25 +551,17 @@ def _run_pipeline_impl(
 
     Returns dict with output file paths.
     """
-    ensure_dir(out_dir)
+    os.makedirs(out_dir, exist_ok=True)
     logger = setup_logger(out_dir)
     logger.info("CellScoper pipeline start | out_dir=%s", out_dir)
     # Load config early to allow overriding some runtime I/O defaults
     cfg = load_params_yaml()
-    write_csv_copy = True
+    compression = "lzf"
     io_cfg: Dict[str, Any] = {}
     try:
         io_cfg = cfg.get('io', {}) if cfg else {}
         # Explicit Python/CLI arguments win. YAML supplies values only when the
         # caller left an argument unset.
-        if final_format is None and isinstance(io_cfg.get('final_format'), str):
-            final_format = str(io_cfg.get('final_format')).lower()
-        if compression is None and isinstance(io_cfg.get('h5ad_compression'), str):
-            compression = str(io_cfg.get('h5ad_compression'))
-        if 'write_csv_copy' in io_cfg:
-            write_csv_copy = bool(io_cfg.get('write_csv_copy'))
-        if lite_intermediate is None and 'lite_intermediate' in io_cfg:
-            lite_intermediate = bool(io_cfg.get('lite_intermediate'))
         if save_intermediate is None and 'write_intermediate' in io_cfg:
             save_intermediate = bool(io_cfg.get('write_intermediate'))
         if resume_from is None and isinstance(
@@ -910,42 +570,24 @@ def _run_pipeline_impl(
         ):
             rf = (io_cfg.get('resume_from') or '').strip()
             resume_from = rf if rf else resume_from
-        if resume_policy is None and isinstance(io_cfg.get('resume_policy'), str):
-            resume_policy = str(io_cfg.get('resume_policy')).lower()
     except Exception as exc:
         logger.warning(
             "Could not resolve runtime I/O configuration: %s",
             exc,
             exc_info=True,
         )
-    final_format = str(final_format or "csv").lower()
-    if final_format not in {"csv", "parquet"}:
-        raise ValueError("final_format must be 'csv' or 'parquet'")
-    compression = str(compression or "lzf")
-    lite_intermediate = bool(
-        False if lite_intermediate is None else lite_intermediate
-    )
     save_intermediate = bool(
         True if save_intermediate is None else save_intermediate
     )
-    resume_policy = str(resume_policy or "minimal").lower()
-    if resume_policy not in {"auto", "minimal", "force"}:
-        raise ValueError(
-            "resume_policy must be one of: auto, minimal, force"
-        )
     try:
         runtime_cfg = cfg.get('runtime', {}) if cfg else {}
     except Exception:
         runtime_cfg = {}
-    # Annotation toggles/method from YAML (default on, method=evidence)
+    # Annotation toggle from YAML (default on)
     try:
         ann_cfg = cfg.get('annotation', {}) if cfg else {}
         if enable_annotation is None and 'enable' in ann_cfg:
             enable_annotation = bool(ann_cfg.get('enable'))
-        if annotation_method is None and 'method' in ann_cfg:
-            _m = str(ann_cfg.get('method') or "").strip().lower()
-            if _m:
-                annotation_method = _m
     except Exception as exc:
         logger.warning(
             "Could not resolve annotation runtime settings: %s",
@@ -954,26 +596,19 @@ def _run_pipeline_impl(
     enable_annotation = bool(
         True if enable_annotation is None else enable_annotation
     )
-    annotation_method = str(annotation_method or "evidence").lower()
     logger.info(
         "Effective runtime | config=%s | config_sha256=%s | resume=%s | "
-        "resume_policy=%s | save_intermediate=%s | lite_intermediate=%s | "
-        "final_format=%s | compression=%s | annotation=%s:%s",
+        "save_intermediate=%s | annotation=%s",
         os.environ.get("CELLSCOPER_CONFIG", "(package default)"),
         sha256_mapping(cfg),
         bool(resume),
-        resume_policy,
         save_intermediate,
-        lite_intermediate,
-        final_format,
-        compression,
         enable_annotation,
-        annotation_method,
     )
     # Set global I/O switches for helpers
     # I/O switches for the checkpoint helpers; figures default to on unless disabled
     write_figures = bool(io_cfg.get('write_intermediate_figures', True)) if io_cfg else True
-    set_io_switches(bool(save_intermediate), bool(lite_intermediate), write_figures)
+    set_io_switches(bool(save_intermediate), write_figures)
     # Cap BLAS/OMP threads; allow runtime.blas_threads in params.yaml to take effect.
     # OpenBLAS cannot safely exceed the package's compiled thread-table limit.
     try:
@@ -1014,33 +649,27 @@ def _run_pipeline_impl(
         if _rt_blas_threads:
             for _env_k in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMEXPR_MAX_THREADS", "NUMEXPR_NUM_THREADS"):
                 os.environ[_env_k] = str(_rt_blas_threads)
-            if runtime_cfg.get('use_threadpoolctl'):
-                try:
-                    from threadpoolctl import threadpool_limits
-                    threadpool_limits(int(_rt_blas_threads))
-                except Exception:
-                    pass
+            try:
+                from threadpoolctl import threadpool_limits
+                threadpool_limits(int(_rt_blas_threads))
+            except Exception:
+                pass
         else:
             os.environ.setdefault("OPENBLAS_NUM_THREADS", "64")
             os.environ.setdefault("MKL_NUM_THREADS",     "1")
             os.environ.setdefault("OMP_NUM_THREADS",     "1")
             os.environ.setdefault("NUMEXPR_MAX_THREADS", "64")
             os.environ.setdefault("NUMEXPR_NUM_THREADS", "16")
-        # Silence JAX GPU reminder by forcing CPU backend
-        os.environ.setdefault("JAX_PLATFORM_NAME",    "cpu")
-        os.environ.setdefault("JAX_PLATFORMS",        "cpu")
     except Exception:
         pass
     logger.info(
         "Numerical threading | backend=%s | outer_jobs=%d | blas=%s | "
-        "numba=%s(requested=%s) | scanpy=%s(requested=%s)",
+        "numba=%s(requested=%s)",
         _joblib_backend(),
         _preferred_n_jobs(),
         os.environ.get("OPENBLAS_NUM_THREADS"),
         os.environ.get("NUMBA_NUM_THREADS"),
         runtime_cfg.get("numba_threads"),
-        os.environ.get("SCANPY_N_JOBS"),
-        runtime_cfg.get("scanpy_n_jobs"),
     )
     # Suppress only stable third-party compatibility notices. Runtime warnings
     # and numerical problems must remain observable.
@@ -1050,36 +679,21 @@ def _run_pipeline_impl(
         _warnings.filterwarnings("ignore", category=FutureWarning, module=r"sklearn.utils.deprecation")
     except Exception:
         pass
-    # Downgrade Lightning/PL logs to ERROR to avoid hardware banners
-    try:
-        import logging as _logging
-        for _name in ("lightning", "lightning.pytorch", "pytorch_lightning"):
-            try:
-                _logging.getLogger(_name).setLevel(_logging.ERROR)
-            except Exception:
-                pass
-    except Exception:
-        pass
 
     # Freeze current inputs, references, and source identity into resume
     # fingerprints so an in-place file or code change cannot reuse stale
     # checkpoints merely because params.yaml is unchanged.
-    hash_inputs = bool(io_cfg.get("provenance_hash_inputs", True))
     if input_provenance is None:
         input_provenance = build_input_provenance(
             spatial_path=spatial_path,
             cell_boundaries_path=cell_boundaries_path,
             nucleus_boundaries_path=nucleus_boundaries_path,
-            gold_data=gold_data,
-            hash_inputs=hash_inputs,
+            hash_inputs=True,
         )
     else:
         input_provenance = dict(input_provenance)
     package_dir = os.path.dirname(__file__)
-    reference_provenance = bundled_reference_provenance(
-        package_dir,
-        hash_content=hash_inputs,
-    )
+    reference_provenance = bundled_reference_provenance()
     code_provenance = source_tree_provenance(package_dir)
     raw_input_provenance = {
         key: input_provenance.get(key)
@@ -1094,7 +708,6 @@ def _run_pipeline_impl(
         "code": code_provenance,
     }
     annotation_fingerprint_context = {
-        "gold_data": input_provenance.get("gold_data"),
         "references": reference_provenance,
         "code": code_provenance,
     }
@@ -1163,13 +776,23 @@ def _run_pipeline_impl(
         start_from = resume_from
         logger.info("Resume requested from %s", start_from)
     else:
-        # Choose behavior based on resume_policy
-        policy = str(resume_policy or "minimal").lower()
-        if policy == "force":
-            start_from = "load_inputs"
-            logger.info("Resume policy=force; starting from %s", start_from)
-        elif policy == "auto":
-            # continue from last completed + 1 if available
+        # Rerun from the first stage whose configuration/provenance fingerprint changed.
+        start_from = None
+        for s in stage_order:
+            if prev_fps.get(s) != cur_fps.get(s):
+                start_from = s
+                break
+        if start_from:
+            logger.info(
+                "Resume: configuration/provenance "
+                "fingerprint changed | start_from=%s | previous=%s | "
+                "current=%s",
+                start_from,
+                str(prev_fps.get(start_from, "missing"))[:12],
+                str(cur_fps.get(start_from, "missing"))[:12],
+            )
+        else:
+            # fall back to last_completed if exists
             if st.get("last_completed") in stage_order:
                 last = st["last_completed"]
                 try:
@@ -1178,35 +801,7 @@ def _run_pipeline_impl(
                 except Exception:
                     start_from = None
             if start_from:
-                logger.info("Resume policy=auto; continuing from %s (last completed: %s)", start_from, st.get("last_completed"))
-            else:
-                logger.info("Resume policy=auto; starting from %s", stage_order[0])
-        else:  # minimal (diff-based)
-            start_from = None
-            for s in stage_order:
-                if prev_fps.get(s) != cur_fps.get(s):
-                    start_from = s
-                    break
-            if start_from:
-                logger.info(
-                    "Resume policy=minimal; configuration/provenance "
-                    "fingerprint changed | start_from=%s | previous=%s | "
-                    "current=%s",
-                    start_from,
-                    str(prev_fps.get(start_from, "missing"))[:12],
-                    str(cur_fps.get(start_from, "missing"))[:12],
-                )
-            else:
-                # fall back to last_completed if exists
-                if st.get("last_completed") in stage_order:
-                    last = st["last_completed"]
-                    try:
-                        idx = stage_order.index(last)
-                        start_from = stage_order[min(idx + 1, len(stage_order) - 1)]
-                    except Exception:
-                        start_from = None
-                if start_from:
-                    logger.info("Resume policy=minimal; auto-resume from %s (last completed: %s)", start_from, st.get("last_completed"))
+                logger.info("Resume: continuing from %s (last completed: %s)", start_from, st.get("last_completed"))
 
     # Dry-run: show diff and planned start, then return immediately
     if dry_run_diff:
@@ -1238,12 +833,9 @@ def _run_pipeline_impl(
     n_input = input_transcripts(spatial_path)
     if n_input is not None and n_input > sharded_min:
         logger.info("Input has %d transcripts, above execution.sharded_min_transcripts=%d: running in shards", n_input, sharded_min)
-        method = annotation_method.lower()
-        if enable_annotation and method not in {"evidence", "none"}:
-            raise ValueError(f"Unsupported annotation method {method!r}; expected 'evidence' or 'none'")
         return run_sharded(
             spatial_path, cell_boundaries_path, nucleus_boundaries_path, out_dir, config=cfg, fingerprint=cur_fps["build_anndata"],
-            gold_data=gold_data, resume=bool(resume) and resume_policy != "force", annotate=enable_annotation and method != "none",
+            resume=bool(resume), annotate=enable_annotation,
             keep_work=save_intermediate, compression=compression, progress_callback=progress_callback)
     if n_input is None:
         logger.info("CSV input is read into memory as a whole; sections above %d transcripts need Parquet to run in shards", sharded_min)
@@ -1278,115 +870,82 @@ def _run_pipeline_impl(
             return True
         return not has_cache
 
-    # ==== Stage 1: Load inputs ====
+    def _state_fingerprints(stage_name: str) -> Dict[str, str]:
+        """Fingerprints of the stages up to and including ``stage_name``: later stages have not run with them yet."""
+        return {s: cur_fps[s] for s in stage_order[:stage_to_idx[stage_name] + 1]}
+
+    def _save_stage_state(stage_name: str, **extra: Any) -> None:
+        # Module fingerprints describe finished build modules, so they are kept only from build_anndata on.
+        if stage_to_idx[stage_name] >= stage_to_idx["build_anndata"]:
+            extra["module_fingerprints"] = cur_mod_fps
+        _save_state(out_dir, stage_name, extra={"fingerprints": _state_fingerprints(stage_name), **extra})
+
     spatial_df = cell_df = nucleus_df = None
     adata1 = adata2 = None
     final_data = None
+    preproc_cache = None
 
-    # If resuming past load_inputs, we still need to load cached inputs; update progress text first.
-    if resume_enabled and stage_to_idx["load_inputs"] < start_idx and progress_callback:
-        try:
-            progress_callback("Loading cached inputs")
-        except Exception:
-            pass
-    raw_inputs_cache = _resume_raw_inputs(out_dir) if (resume_enabled and stage_to_idx["load_inputs"] < start_idx) else None
-    if _should_run("load_inputs", raw_inputs_cache is not None):
-        if resume_enabled and stage_to_idx["load_inputs"] < start_idx and raw_inputs_cache is None:
-            logger.info("Resume requested skip for load_inputs but checkpoint missing → re-running")
-        if progress_callback: progress_callback("Loading inputs")
-        try:
-            spatial_df, cell_df, nucleus_df = load_inputs(
-                spatial_path,
-                cell_boundaries_path,
-                nucleus_boundaries_path,
-                out_dir,
-                resume,
-                save_intermediate,
-                # Reaching this branch means the stage must run. Existing raw
-                # checkpoints may have a different input fingerprint.
-                reuse_cached_inputs=False,
-            )
-            raw_inputs_cache = (spatial_df, cell_df, nucleus_df)
-            _save_state(out_dir, "load_inputs", extra={"fingerprints": cur_fps, "module_fingerprints": cur_mod_fps})
-            logger.info("Stage load_inputs done:spatial=%d rows, cells_boundaries=%d, nucleus_boundaries=%d", len(spatial_df), len(cell_df), len(nucleus_df))
-        except Exception:
-            logger.exception("Stage load_inputs failed")
-            raise
-    else:
-        if raw_inputs_cache is None:
-            raise RuntimeError("Missing 'load_inputs' checkpoint; cannot skip this stage.")
-        spatial_df, cell_df, nucleus_df = raw_inputs_cache
-        logger.info("Resume: skipping load_inputs (checkpoint available)")
-
-    # ==== Stage 2: Preprocess ====
-    # If resuming past preprocess, load cached preprocessed data; update progress text first.
-    if resume_enabled and stage_to_idx["preprocess"] < start_idx and progress_callback:
-        try:
-            progress_callback("Loading cached preprocessed inputs")
-        except Exception:
-            pass
-    preproc_cache = _resume_preprocessed_inputs(out_dir) if (resume_enabled and stage_to_idx["preprocess"] < start_idx) else None
-    if _should_run("preprocess", preproc_cache is not None):
-        if resume_enabled and stage_to_idx["preprocess"] < start_idx and preproc_cache is None:
-            logger.info("Resume requested skip for preprocess but checkpoint missing → re-running")
-        if progress_callback: progress_callback("Preprocess inputs")
-        try:
-            module1_cfg = cfg.get("module1", {}) if cfg else {}
-            spatial_df, cell_df, nucleus_df = preprocess(
-                spatial_df,
-                cell_df,
-                nucleus_df,
-                show_internal_progress=show_internal_progress,
-                use_input_nucleus_flags=bool(
-                    module1_cfg.get("use_input_nucleus_flags", False)
-                ),
-            )
-            if bool(module1_cfg.get("remove_foreign_transcripts", True)):
-                from .run_figures import plot_foreign_removal
-                from .spillover import relative_type_expression
-
-                foreign_threshold = float(module1_cfg.get("foreign_max_relative_expression", 0.2))
-                relative, cell_codes, cell_type = relative_type_expression(spatial_df, return_cell_types=True)
-                keep = relative > foreign_threshold
-                if _io_should_write_figures():
-                    try:
-                        plot_foreign_removal(out_dir, cell_codes, cell_type, ~keep, foreign_threshold)
-                    except Exception as exc:  # 诊断图失败不影响运行结果
-                        logger.warning("Diagnostic figure 01_foreign_transcripts failed: %s", exc)
-                del relative, cell_codes
-                logger.info(
-                    "Removed %d of %d transcripts (%.1f%%) whose gene is foreign to the cell's type",
-                    int((~keep).sum()), len(keep), 100.0 * float((~keep).mean()),
-                )
-                spatial_df = spatial_df[keep].copy()
-            if save_intermediate and not lite_intermediate:
-                _save_dataframe(spatial_df, out_dir, "preprocess_spatial")
-                _save_dataframe(cell_df, out_dir, "preprocess_cell_boundaries")
-                _save_dataframe(nucleus_df, out_dir, "preprocess_nucleus_boundaries")
-            try:
-                save_checkpoint(spatial_df, _checkpoint_path(out_dir, "spatial_preproc"))
-                save_checkpoint(cell_df, _checkpoint_path(out_dir, "cell_preproc"))
-                save_checkpoint(nucleus_df, _checkpoint_path(out_dir, "nucleus_preproc"))
-            except Exception:
-                pass
-            _save_state(out_dir, "preprocess", extra={"fingerprints": cur_fps, "module_fingerprints": cur_mod_fps})
-            logger.info("Stage preprocess done: spatial=%d rows, cells_boundaries=%d, nucleus_boundaries=%d", len(spatial_df), len(cell_df), len(nucleus_df))
-        except Exception:
-            logger.exception("Stage preprocess failed")
-            raise
-    else:
-        if preproc_cache is None:
-            raise RuntimeError("Missing 'preprocess' checkpoint; cannot skip this stage.")
-        spatial_df, cell_df, nucleus_df = preproc_cache
-        logger.info("Resume: skipping preprocess (checkpoint available)")
-
-    # ==== Stage 3: Build AnnData + final table ====
-    raw_inputs_cache = None  # 原始输入表预处理后不再需要
+    # ==== Stages 1-3: inputs, preprocessing, build ====
+    # The build checkpoint is checked first: when build_anndata is skipped, neither the inputs nor the
+    # preprocessed tables are read.
     build_cache = _resume_build_outputs(out_dir) if (resume_enabled and stage_to_idx["build_anndata"] < start_idx) else None
     build_cache_ready = bool(build_cache and build_cache[0] is not None and build_cache[2] is not None)
     if _should_run("build_anndata", build_cache_ready):
-        if resume_enabled and stage_to_idx["build_anndata"] < start_idx and not build_cache_ready:
+        build_cache = None
+        if resume_enabled and stage_to_idx["build_anndata"] < start_idx:
             logger.info("Resume requested skip for build_anndata but checkpoint missing → re-running")
+        if resume_enabled and stage_to_idx["preprocess"] < start_idx:
+            if progress_callback: progress_callback("Loading cached preprocessed inputs")
+            preproc_cache = _resume_preprocessed_inputs(out_dir)
+        if _should_run("preprocess", preproc_cache is not None):
+            if resume_enabled and stage_to_idx["preprocess"] < start_idx:
+                logger.info("Resume requested skip for preprocess but checkpoint missing → re-running")
+            if progress_callback: progress_callback("Loading inputs")
+            try:
+                spatial_df, cell_df, nucleus_df = load_inputs(spatial_path, cell_boundaries_path, nucleus_boundaries_path)
+                _save_stage_state("load_inputs")
+                logger.info("Stage load_inputs done:spatial=%d rows, cells_boundaries=%d, nucleus_boundaries=%d", len(spatial_df), len(cell_df), len(nucleus_df))
+            except Exception:
+                logger.exception("Stage load_inputs failed")
+                raise
+            if progress_callback: progress_callback("Preprocess inputs")
+            try:
+                module1_cfg = cfg.get("module1", {}) if cfg else {}
+                spatial_df, cell_df, nucleus_df = preprocess(spatial_df, cell_df, nucleus_df)
+                if bool(module1_cfg.get("remove_foreign_transcripts", True)):
+                    from .run_figures import plot_foreign_removal
+                    from .spillover import relative_type_expression
+
+                    foreign_threshold = float(module1_cfg.get("foreign_max_relative_expression", 0.2))
+                    relative, cell_codes, cell_type = relative_type_expression(spatial_df, return_cell_types=True)
+                    keep = relative > foreign_threshold
+                    if _io_should_write_figures():
+                        try:
+                            plot_foreign_removal(out_dir, cell_codes, cell_type, ~keep, foreign_threshold)
+                        except Exception as exc:  # 诊断图失败不影响运行结果
+                            logger.warning("Diagnostic figure 01_foreign_transcripts failed: %s", exc)
+                    del relative, cell_codes
+                    logger.info(
+                        "Removed %d of %d transcripts (%.1f%%) whose gene is foreign to the cell's type",
+                        int((~keep).sum()), len(keep), 100.0 * float((~keep).mean()),
+                    )
+                    spatial_df = spatial_df[keep].copy()
+                try:
+                    save_checkpoint(spatial_df, _checkpoint_path(out_dir, "spatial_preproc"))
+                    save_checkpoint(cell_df, _checkpoint_path(out_dir, "cell_preproc"))
+                    save_checkpoint(nucleus_df, _checkpoint_path(out_dir, "nucleus_preproc"))
+                except Exception as exc:  # 已删掉旧检查点：缺了只是下次续跑要重算预处理
+                    logger.warning("Could not save the preprocessed-input checkpoints: %s", exc)
+                _save_stage_state("preprocess")
+                logger.info("Stage preprocess done: spatial=%d rows, cells_boundaries=%d, nucleus_boundaries=%d", len(spatial_df), len(cell_df), len(nucleus_df))
+            except Exception:
+                logger.exception("Stage preprocess failed")
+                raise
+        else:
+            spatial_df, cell_df, nucleus_df = preproc_cache
+            preproc_cache = None
+            logger.info("Resume: skipping load_inputs and preprocess (checkpoint available)")
+
         if progress_callback: progress_callback("Core pipeline modules")
         try:
             adata1, adata2, final_data = build_anndata(
@@ -1397,110 +956,50 @@ def _run_pipeline_impl(
                 progress_callback=progress_callback,
                 out_dir=out_dir,
                 fingerprint_context=build_fingerprint_context,
+                resume=resume_enabled,
             )
-            # Optional: prune final_data columns to reduce redundancy per config
-            try:
-                _cfg = load_params_yaml()
-                _io_cfg = (_cfg.get('io', {}) if _cfg else {})
-            except Exception:
-                _io_cfg = {}
-            drop_embeddings = bool(_io_cfg.get('drop_embeddings', False))
-            keep_cols = _io_cfg.get('final_keep_columns', None)
-            if isinstance(keep_cols, list) and len(keep_cols) > 0:
-                existing = [c for c in keep_cols if c in final_data.columns]
-                if len(existing) > 0:
-                    final_data = final_data.loc[:, existing]
-            elif drop_embeddings:
-                # Drop large embedding columns when requested
-                drop_prefixes = ("comp_emb", "gmm_feat_", "X_", "Z_", "umap_")
-                final_data = final_data[[c for c in final_data.columns if not any(str(c).startswith(p) for p in drop_prefixes)]]
-            persist_build = (save_intermediate and not lite_intermediate) or resume_enabled
-            if persist_build:
-                try:
-                    _cfg = load_params_yaml()
-                    comp = str((_cfg.get('io', {}) if _cfg else {}).get('h5ad_compression', compression))
-                    m6_override = bool(
-                        (_cfg.get('module6', {}) if _cfg else {}).get(
-                            'h5ad_compression_override',
-                            True,
-                        )
-                    )
-                except Exception:
-                    comp = compression
-                    m6_override = True
-                _save_adata(adata1, out_dir, "module5_adata1", compression=comp)
+            if resume_enabled:
+                _save_adata(adata1, out_dir, "module5_adata1", compression=compression)
                 if adata2 is not None:
-                    _save_adata(
-                        adata2,
-                        out_dir,
-                        "module6_adata2",
-                        compression=comp if m6_override else "lzf",
-                    )
-            if resume_enabled or (save_intermediate and not lite_intermediate):
-                # Resume needs the transcript-to-MetaSpot/MetaDomain ownership
-                # table even in lite mode. Force one compressed Parquet rather
-                # than silently making an annotate-only resume impossible.
-                _save_dataframe(
-                    final_data,
-                    out_dir,
-                    "module5_final_data",
-                    force_parquet=True,
-                )
-            _save_state(out_dir, "build_anndata", extra={"fingerprints": cur_fps, "module_fingerprints": cur_mod_fps, "modules_completed": True})
+                    _save_adata(adata2, out_dir, "module6_adata2", compression=compression)
+                # Resume and the low-memory final write need the transcript-to-MetaSpot/MetaDomain table.
+                _save_dataframe(final_data, out_dir, "module5_final_data")
+            else:
+                # 不续跑时不写这些检查点，但上一轮留下的要删掉，免得以后的续跑把它们当成本次结果
+                for name in ("module5_adata1.h5ad", "module6_adata2.h5ad", "module5_final_data.parquet"):
+                    stale = os.path.join(_intermediate_dir(out_dir), name)
+                    if os.path.exists(stale):
+                        os.remove(stale)
+            _save_stage_state("build_anndata", modules_completed=True)
             logger.info("Stage build_anndata done: adata1_obs=%d adata2_obs=%s final_rows=%d", adata1.n_obs, (adata2.n_obs if adata2 is not None else None), len(final_data))
         except Exception:
             logger.exception("Stage build_anndata failed")
             raise
     else:
-        logger.info("Resume: skipping build_anndata (checkpoint available)")
-        if build_cache is None:
-            raise RuntimeError("Missing 'build_anndata' checkpoint; cannot skip this stage.")
-        adata1, adata2, cached_final = build_cache
-        if cached_final is None:
-            raise RuntimeError("Missing 'module5_final_data' checkpoint; cannot skip 'build_anndata' stage.")
-        final_data = cached_final
+        logger.info("Resume: skipping load_inputs, preprocess and build_anndata (checkpoint available)")
+        adata1, adata2, final_data = build_cache
 
     # ==== Stage 4: Annotation (optional/configurable) ====
-    ann_method = (annotation_method or "evidence").lower()
-    if bool(enable_annotation) and ann_method not in {"evidence", "none"}:
-        raise ValueError(
-            f"Unsupported annotation method {ann_method!r}; expected "
-            "'evidence', or explicitly disable annotation with method='none'."
-        )
-    if bool(enable_annotation) and ann_method != "none" and adata2 is None:
+    if bool(enable_annotation) and adata2 is None:
         raise RuntimeError(
             "Annotation is enabled but MetaDomain AnnData (adata2) is missing."
         )
-    run_annotation = bool(enable_annotation) and (ann_method != "none") and adata2 is not None
-    annotation_cache = None
-    annotation_cache_ready = False
+    run_annotation = bool(enable_annotation) and adata2 is not None
     spot_annotation = None  # 低内存路径下每个 MetaSpot 一行的注释表；其余情况注释列已在 final_data 里
-    if run_annotation and resume_enabled and stage_to_idx["annotate"] < start_idx:
-        annotation_cache = _resume_annotation_outputs(out_dir)
-        annotation_cache_ready = bool(
-            annotation_cache
-            and annotation_cache[0] is not None
-            and annotation_cache[2] is not None
-        )
-    if run_annotation and _should_run("annotate", annotation_cache_ready):
+    if run_annotation:
         # 低内存路径：完整转录本表已在 module5 检查点里，内存只留注释和细胞表要用的列，写结果时再分批读回
         module5_parquet = os.path.join(_intermediate_dir(out_dir), "module5_final_data.parquet")
-        low_memory_annotation = (
-            final_format == "parquet" and not write_csv_copy and lite_intermediate
-            and not bool((((load_params_yaml() or {}).get("io", {}) or {}).get("write_partitioned_dataset", False)))
-            and os.path.isfile(module5_parquet)
-        )
+        # 只有本次运行写出或复用的检查点才可信；--no-resume / --no-save-intermediate 时目录里可能是旧运行留下的文件
+        low_memory_annotation = resume_enabled and save_intermediate and os.path.isfile(module5_parquet)
         if low_memory_annotation:
-            build_cache = raw_inputs_cache = preproc_cache = None
+            build_cache = None
             spatial_df = cell_df = nucleus_df = None
             final_data = final_data[[c for c in TRANSCRIPT_WORKING_COLS if c in final_data.columns]]
         final_data = compact_string_columns(final_data)
-        if resume_enabled and stage_to_idx["annotate"] < start_idx and not annotation_cache_ready:
-            logger.info("Resume requested skip for annotate but checkpoint missing → re-running")
-        if progress_callback: progress_callback(f"Annotation ({ann_method})")
+        if progress_callback: progress_callback("Annotation")
         try:
             adata1, final_data, spot_annotation = _annotate_with_evidence(
-                adata1, final_data, gold_data, out_dir, keep_only_final_label=low_memory_annotation
+                adata1, final_data, out_dir, keep_only_final_label=low_memory_annotation
             )
             required_annotation_columns = {"subcellular_annotation"} if low_memory_annotation else {
                 "subcellular_annotation",
@@ -1518,22 +1017,7 @@ def _run_pipeline_impl(
                     f"final_data_missing={missing_final_columns}, "
                     f"adata1_missing={missing_metaspot_columns}"
                 )
-            # A lite run suppresses the annotated transcript checkpoint. Saving
-            # only annotated H5AD files cannot satisfy
-            # ``_resume_annotation_outputs`` and merely duplicates the final
-            # H5AD write, so keep this checkpoint atomic as a complete set.
-            persist_annotation = save_intermediate and not lite_intermediate
-            if persist_annotation:
-                _save_adata(adata1, out_dir, "annotated_adata1")
-                if adata2 is not None:
-                    _save_adata(adata2, out_dir, "annotated_adata2")
-                _save_dataframe(final_data, out_dir, "annotated_final_csv")
-            elif save_intermediate:
-                logger.info(
-                    "Lite intermediate mode: skipping incomplete annotation "
-                    "checkpoint; canonical outputs will be written once"
-                )
-            _save_state(out_dir, "annotate", extra={"fingerprints": cur_fps, "module_fingerprints": cur_mod_fps})
+            _save_stage_state("annotate")
             logger.info("Stage annotate done: final_rows=%d", len(final_data))
         except Exception as exc:
             logger.exception(
@@ -1543,39 +1027,10 @@ def _run_pipeline_impl(
             raise RuntimeError(
                 f"Annotation stage failed: {exc}"
             ) from exc
-    elif run_annotation and annotation_cache_ready and annotation_cache is not None:
-        logger.info("Resume: skipping annotate (checkpoint available)")
-        ann_adata1, ann_adata2, ann_final = annotation_cache
-        if ann_adata1 is not None:
-            adata1 = ann_adata1
-        if ann_adata2 is not None:
-            adata2 = ann_adata2
-        final_data = ann_final
-        required_annotation_columns = {
-            "subcellular_annotation",
-            "subcellular_annotation_domain",
-        }
-        missing_cached_columns = sorted(
-            required_annotation_columns.difference(final_data.columns)
-        )
-        if missing_cached_columns:
-            raise RuntimeError(
-                "Cached annotation output is incomplete; missing "
-                f"{missing_cached_columns}. Rerun annotation."
-            )
-        missing_cached_metaspot_columns = sorted(
-            required_annotation_columns.difference(adata1.obs.columns)
-        )
-        if missing_cached_metaspot_columns:
-            raise RuntimeError(
-                "Cached MetaSpot annotation output is incomplete; missing "
-                f"{missing_cached_metaspot_columns}. Rerun annotation."
-            )
     else:
         logger.info(
-            "Annotation disabled explicitly | enable=%s | method=%s",
+            "Annotation disabled explicitly | enable=%s",
             bool(enable_annotation),
-            ann_method,
         )
 
     if adata1 is None or final_data is None:
@@ -1587,52 +1042,28 @@ def _run_pipeline_impl(
     adata1_path = os.path.join(out_dir, "adata1.h5ad")
     adata2_path = os.path.join(out_dir, "adata2.h5ad")
     final_parquet_path = os.path.join(out_dir, "final_data.parquet")
-    final_csv_path = os.path.join(out_dir, "final_data.csv")
-    final_dataset_path = os.path.join(out_dir, "final_data_dataset")
 
-    # Optionally resume directly to writing outputs
-    if resume_from == "write_outputs":
-        pass
-
-    # Write files
 
     if progress_callback: progress_callback("Writing outputs")
     written_outputs: Dict[str, Optional[str]] = {
         "adata1": None,
         "adata2": None,
         "final_parquet": None,
-        "final_csv": None,
-        "final_dataset": None,
-        "stale_final_parquet": None,
     }
     try:
         # Compatibility for anndata<0.11 + pandas StringArray/categorical writes.
         # First sanitize obs columns, then opt-in to nullable-string writing when available.
         adata1 = _sanitize_obs_for_h5ad(adata1)
         try:
-            _write_cfg = load_params_yaml() or {}
-            _drop_final_h5ad_embeddings = bool(
-                (_write_cfg.get("io", {}) or {}).get(
-                    "drop_embeddings",
-                    False,
-                )
-            )
-        except Exception:
-            _drop_final_h5ad_embeddings = False
-        try:
             import anndata as _ad
             _ad.settings.allow_write_nullable_strings = True
         except Exception:
             pass
-        with _compact_final_adata1_for_write(
+        _atomic_write_adata(
             adata1,
-            enabled=_drop_final_h5ad_embeddings,
-        ):
-            _atomic_write_adata(
-                adata1,
-                adata1_path,
-                compression=compression,
-            )
+            adata1_path,
+            compression=compression,
+        )
         written_outputs["adata1"] = adata1_path
         if adata2 is not None:
             adata2 = _sanitize_obs_for_h5ad(adata2)
@@ -1642,123 +1073,32 @@ def _run_pipeline_impl(
                 compression=compression,
             )
             written_outputs["adata2"] = adata2_path
-        if final_format == "csv":
+        if spot_annotation is not None:
+            write_annotated_transcripts(
+                module5_parquet, spot_annotation, final_parquet_path,
+                {c: final_data[c].cat.categories for c in ("feature_name", "meta-domain")
+                 if c in final_data.columns and isinstance(final_data[c].dtype, pd.CategoricalDtype)},
+            )
+        else:
             _atomic_dataframe_write(
                 final_data,
-                final_csv_path,
-                file_format="csv",
+                final_parquet_path,
+                file_format="parquet",
             )
-            written_outputs["final_csv"] = final_csv_path
-            try:
-                _atomic_dataframe_write(
-                    final_data,
-                    final_parquet_path,
-                    file_format="parquet",
-                )
-                written_outputs["final_parquet"] = final_parquet_path
-            except Exception as exc:
-                stale_path = _quarantine_stale_file(final_parquet_path)
-                written_outputs["stale_final_parquet"] = stale_path
-                logger.warning(
-                    "Optional Parquet copy was not written; CSV production "
-                    "output remains valid | stale_parquet=%s | error=%s",
-                    stale_path,
-                    exc,
-                )
-        else:  # parquet chosen
-            try:
-                if spot_annotation is not None:
-                    write_annotated_transcripts(
-                        module5_parquet, spot_annotation, final_parquet_path,
-                        {c: final_data[c].cat.categories for c in ("feature_name", "meta-domain")
-                         if c in final_data.columns and isinstance(final_data[c].dtype, pd.CategoricalDtype)},
-                    )
-                else:
-                    _atomic_dataframe_write(
-                        final_data,
-                        final_parquet_path,
-                        file_format="parquet",
-                    )
-                written_outputs["final_parquet"] = final_parquet_path
-                if write_csv_copy:
-                    try:
-                        _atomic_dataframe_write(
-                            final_data,
-                            final_csv_path,
-                            file_format="csv",
-                        )
-                        written_outputs["final_csv"] = final_csv_path
-                    except Exception as exc:
-                        logger.warning(
-                            "Optional CSV copy was not written; Parquet "
-                            "production output remains valid | error=%s",
-                            exc,
-                        )
-                elif os.path.isfile(final_csv_path):
-                    # Do not leave a stale CSV from an older run beside the
-                    # newly written canonical Parquet output.
-                    os.unlink(final_csv_path)
-                    logger.info(
-                        "Removed stale optional CSV output: %s",
-                        final_csv_path,
-                    )
-            except Exception as exc:
-                logger.warning(
-                    "Parquet production write failed; falling back to CSV | "
-                    "error=%s",
-                    exc,
-                    exc_info=True,
-                )
-                _atomic_dataframe_write(
-                    final_data,
-                    final_csv_path,
-                    file_format="csv",
-                )
-                written_outputs["final_csv"] = final_csv_path
-                stale_path = _quarantine_stale_file(final_parquet_path)
-                written_outputs["stale_final_parquet"] = stale_path
-                if stale_path:
-                    logger.warning(
-                        "Quarantined stale Parquet output: %s",
-                        stale_path,
-                    )
-        execution_plan = adata1.uns.get("execution_plan", {})
-        write_partitioned_dataset = bool(
-            io_cfg.get("write_partitioned_dataset", False)
-        )
-        if (
-            bool(execution_plan.get("partitioned_annotation", False))
-            and write_partitioned_dataset
-        ):
-            partition_manifest = _atomic_partitioned_parquet_write(
-                final_data,
-                final_dataset_path,
-                target_rows_per_part=int(
-                    execution_plan.get("partition_rows", 1_000_000)
-                ),
-            )
-            written_outputs["final_dataset"] = final_dataset_path
-            logger.info(
-                "Streaming final dataset written | path=%s | parts=%d",
-                final_dataset_path,
-                int(partition_manifest["n_parts"]),
-            )
-        _save_state(out_dir, "write_outputs", extra={"fingerprints": cur_fps, "module_fingerprints": cur_mod_fps})
+        written_outputs["final_parquet"] = final_parquet_path
+        _save_stage_state("write_outputs")
         logger.info(
-            "Stage write_outputs done | adata1=%s | adata2=%s | "
-            "final_parquet=%s | final_csv=%s | final_dataset=%s",
+            "Stage write_outputs done | adata1=%s | adata2=%s | final_parquet=%s",
             written_outputs["adata1"],
             written_outputs["adata2"],
             written_outputs["final_parquet"],
-            written_outputs["final_csv"],
-            written_outputs["final_dataset"],
         )
     except Exception:
         logger.exception("Stage write_outputs failed")
         raise
 
     if run_annotation and bool(((load_params_yaml() or {}).get("io", {}) or {}).get("cell_structure_features", False)):
-        written_outputs["cell_structure_features"] = _write_cell_structure_features(adata1, final_data, gold_data, out_dir)
+        written_outputs["cell_structure_features"] = _write_cell_structure_features(adata1, final_data, out_dir)
         from .cell_features import gene_structure_composition
 
         composition_path = os.path.join(out_dir, "gene_structure_composition.parquet")
@@ -1766,7 +1106,7 @@ def _run_pipeline_impl(
         written_outputs["gene_structure_composition"] = composition_path
 
     if _io_should_write_figures():
-        _write_run_figures_from_outputs(out_dir, adata1, final_data, written_outputs.get("cell_structure_features"), gold_data)
+        _write_run_figures_from_outputs(out_dir, adata1, final_data, written_outputs.get("cell_structure_features"))
 
     counts = {
         "n_transcripts": int(len(final_data)),
@@ -1776,6 +1116,7 @@ def _run_pipeline_impl(
             else None
         ),
         "n_metaspots": int(adata1.n_obs),
+        # MetaDomains found, without the background (-1), which is also a row of adata2
         "n_metadomains": (
             int(adata1.uns["module5_metadomain_clustering"]["n_metadomains"])
             if adata2 is not None else None
@@ -1784,15 +1125,8 @@ def _run_pipeline_impl(
     output_guide_path = _write_output_guide(
         out_dir,
         counts=counts,
-        label_rule=json.loads(adata1.uns["evidence_annotation"])["label_rule"] if run_annotation else None,
-        primary_data_product=str(
-            (
-                written_outputs["final_csv"]
-                if final_format == "csv"
-                else written_outputs["final_parquet"]
-            )
-            or written_outputs["final_csv"]
-        ),
+        annotation_enabled=bool(run_annotation),
+        primary_data_product=final_parquet_path,
     )
     written_outputs["output_guide"] = output_guide_path
     logger.info(
@@ -1819,31 +1153,21 @@ def run_pipeline(*args, **kwargs) -> dict:
     finally:
         set_io_switches(*previous)
 
-def _reference_marker_sets(gene_names, gold_data, with_covered: bool = False):
-    """注释所用的参考 marker 集合（结构 → 基因）；测到足够线粒体编码 RNA 时 Mitochondria 加上它们，与注释一致。
-    with_covered=True 时另返回参考覆盖的基因（证据表基因 + 各结构 marker，与 cell_signal 的 covered 口径相同）。"""
-    from .evidence_annotation import (CYTOPLASMIC_STRUCTURES, NUCLEAR_STRUCTURES, _excluded_genes,
-                                      add_mito_encoded_markers, marker_sets_from_reference)
-
-    from .gene_symbols import evidence_on_panel, markers_on_panel
+def _reference_marker_sets(gene_names, with_covered: bool = False):
+    """注释所用的 marker 集合（结构 → 基因，与标签同一张证据表）；测到足够线粒体编码 RNA 时 Mitochondria 加上它们，与注释一致。
+    with_covered=True 时另返回证据表覆盖的基因（证据表基因 + 各结构 marker，与 cell_signal 的 covered 口径相同）。"""
+    from .evidence_annotation import CYTOPLASMIC_STRUCTURES, NUCLEAR_STRUCTURES, _excluded_genes, add_mito_encoded_markers
+    from .evidence_table import axis_marker_sets, exclusive_evidence, load_evidence_table
+    from .gene_symbols import evidence_on_panel
 
     annotation_cfg = resolve_annotation_configuration(load_params_yaml() or {})
     panel_genes = pd.Index(gene_names).astype(str).str.upper()
-    if annotation_cfg.get("evidence_label_rule") == "evidence_table":  # 与标签同一张证据表
-        from .evidence_table import axis_marker_sets, exclusive_evidence, load_evidence_table
-
-        sides = {True: NUCLEAR_STRUCTURES, False: CYTOPLASMIC_STRUCTURES}
-        evidence = exclusive_evidence(evidence_on_panel(
-            load_evidence_table(annotation_cfg.get("evidence_table_file"), _excluded_genes(annotation_cfg)), panel_genes,
-            _excluded_genes(annotation_cfg)), sides)
-        specific = (True, False) if annotation_cfg.get("evidence_axis_specific_cytoplasm", True) else (True,)
-        markers = axis_marker_sets(evidence, sides, specific)
-        covered = set(evidence.gene)
-    else:
-        covered = set()
-        markers = markers_on_panel(marker_sets_from_reference(_load_reference_scores(gold_data, annotation_cfg),
-                                                              float(annotation_cfg["evidence_marker_margin"])),
-                                   panel_genes, _excluded_genes(annotation_cfg))
+    sides = {True: NUCLEAR_STRUCTURES, False: CYTOPLASMIC_STRUCTURES}
+    evidence = exclusive_evidence(evidence_on_panel(
+        load_evidence_table(annotation_cfg.get("evidence_table_file"), _excluded_genes(annotation_cfg)), panel_genes,
+        _excluded_genes(annotation_cfg)), sides)
+    markers = axis_marker_sets(evidence, sides, (True, False))
+    covered = set(evidence.gene)
     add_mito_encoded_markers(markers, panel_genes)
     if with_covered:
         return markers, covered | {g for v in markers.values() for g in v}
@@ -1851,7 +1175,7 @@ def _reference_marker_sets(gene_names, gold_data, with_covered: bool = False):
 
 
 def _write_run_figures_from_outputs(out_dir: str, adata1: ad.AnnData, final_df: pd.DataFrame,
-                                    cell_features_path: Optional[str], gold_data=None) -> None:
+                                    cell_features_path: Optional[str]) -> None:
     """运行结束时把诊断图写到 out_dir/figures/；边界从预处理断点读，细胞 × 结构表从刚写出的文件读。"""
     from .run_figures import write_run_figures
 
@@ -1867,7 +1191,7 @@ def _write_run_figures_from_outputs(out_dir: str, adata1: ad.AnnData, final_df: 
         cell_features=read_optional(cell_features_path),
         cell_bounds=read_optional(_checkpoint_path(out_dir, "cell_preproc")),
         nucleus_bounds=read_optional(_checkpoint_path(out_dir, "nucleus_preproc")),
-        markers=_reference_marker_sets(pd.unique(final_df["feature_name"]), gold_data),
+        markers=_reference_marker_sets(pd.unique(final_df["feature_name"])),
     )
     _logging.getLogger("cellscoper").info("Diagnostic figures written | path=%s", os.path.join(out_dir, FIGURES_DIR))
 
@@ -1875,7 +1199,6 @@ def _write_run_figures_from_outputs(out_dir: str, adata1: ad.AnnData, final_df: 
 def _write_cell_structure_features(
     adata1: ad.AnnData,
     final_df: pd.DataFrame,
-    gold_data: Optional[Union[str, pd.DataFrame]],
     out_dir: str,
 ) -> Optional[str]:
     """Cell x structure table (io.cell_structure_features): label shares and pair co-localisation of every
@@ -1883,7 +1206,7 @@ def _write_cell_structure_features(
     from .cell_features import structure_feature_table
 
     log = _logging.getLogger("cellscoper")
-    arguments = cell_feature_arguments(adata1, pd.unique(final_df["feature_name"]), gold_data)
+    arguments = cell_feature_arguments(adata1, pd.unique(final_df["feature_name"]))
     if arguments is None:
         return None
     if "meta-domain" not in final_df.columns:
@@ -1896,7 +1219,7 @@ def _write_cell_structure_features(
     return path
 
 
-def cell_feature_arguments(adata1: ad.AnnData, gene_names, gold_data) -> Optional[Dict[str, Any]]:
+def cell_feature_arguments(adata1: ad.AnnData, gene_names) -> Optional[Dict[str, Any]]:
     """Arguments of ``structure_feature_table`` besides the transcripts; None without the spatial gene embedding."""
     from .cell_features import ge_structure_weights, metadomain_gene_weights
 
@@ -1905,7 +1228,7 @@ def cell_feature_arguments(adata1: ad.AnnData, gene_names, gold_data) -> Optiona
     if not ge or "vectors" not in ge:
         log.warning("io.cell_structure_features needs the spatial gene embedding; skipped")
         return None
-    markers, covered = _reference_marker_sets(gene_names, gold_data, with_covered=True)
+    markers, covered = _reference_marker_sets(gene_names, with_covered=True)
     structure_w = ge_structure_weights(np.asarray(ge["vectors"]), np.asarray(ge["genes"]).astype(str), markers)
     radius = float(np.asarray(ge["neighbour_radii"])[1])  # 基因嵌入的中间尺度，由数据定
     disc = adata1.uns.get("metadomain_discovery") or {}
@@ -1917,11 +1240,11 @@ def cell_feature_arguments(adata1: ad.AnnData, gene_names, gold_data) -> Optiona
                 domain_weights=domain_w, n_jobs=max(1, _preferred_n_jobs()), covered_genes=covered)
 
 def add_domain_label(table: pd.DataFrame, spot_domain: pd.Series) -> None:
-    """``subcellular_annotation_domain``: the most common validated label of the MetaSpot's MetaDomain, separately on each
+    """``subcellular_annotation_domain``: the most common final label of the MetaSpot's MetaDomain, separately on each
     side of the nuclear boundary. ``table``: one row per MetaSpot; ``spot_domain``: its MetaDomain, same rows."""
     domain_key = spot_domain + "|" + table["subcellular_broad_compartment"].astype(str)
     table["subcellular_annotation_domain"] = (
-        table["subcellular_annotation_validated"]
+        table["subcellular_annotation"]
         .groupby(domain_key.to_numpy())
         .transform(lambda labels: labels.value_counts().index[0])
     )
@@ -1953,7 +1276,7 @@ def record_annotation_report(adata1: ad.AnnData, report: Mapping[str, Any], out_
     resolution = report["resolution"]
     log.info(
         "Evidence annotation | resolution_accuracy=%s (contrast=%s, spearman=%s) | supported=%s | "
-        "placed without held-out support=%s",
+        "not labelled=%s",
         resolution.get("within_cell_accuracy"),
         resolution.get("nuclear_contrast"),
         resolution.get("split_half_spearman"),
@@ -1961,14 +1284,12 @@ def record_annotation_report(adata1: ad.AnnData, report: Mapping[str, Any], out_
         report["unsupported_structures"] or "none",
     )
     for name, entry in report["structures"].items():
-        level = entry.get("level")
-        stats = (entry.get("levels") or {}).get(level, {})
+        stats = (entry.get("levels") or {}).get("axis", {})
         log.info(
-            "  %-12s supported=%s level=%s held-out marker enrichment=%s "
+            "  %-12s supported=%s held-out marker enrichment=%s "
             "(95%% CI %s-%s) units=%s markers=%s",
             name,
             entry.get("supported"),
-            level,
             stats.get("marker_enrichment"),
             stats.get("ci_low"),
             stats.get("ci_high"),
@@ -1980,7 +1301,6 @@ def record_annotation_report(adata1: ad.AnnData, report: Mapping[str, Any], out_
 def _annotate_with_evidence(
     adata1: ad.AnnData,
     final_df: pd.DataFrame,
-    gold_data: Optional[Union[str, pd.DataFrame]],
     out_dir: Optional[str],
     keep_only_final_label: bool = False,
 ) -> Tuple[ad.AnnData, pd.DataFrame, Optional[pd.DataFrame]]:
@@ -1992,7 +1312,6 @@ def _annotate_with_evidence(
     from .evidence_annotation import run_evidence_annotation
 
     annotation_cfg = resolve_annotation_configuration(load_params_yaml() or {})
-    reference = _load_reference_scores(gold_data, annotation_cfg)
     if GENE_EMBEDDING_REP not in adata1.obsm:  # MetaDomains came from another representation
         adata1.obsm[GENE_EMBEDDING_REP] = _compute_gene_embedding(
             final_df, adata1.obs_names, (load_params_yaml() or {}).get("module5", {}) or {}, adata1.uns
@@ -2003,9 +1322,8 @@ def _annotate_with_evidence(
         "ge_block": adata1.obsm[GENE_EMBEDDING_REP],
         "lens": adata1.uns.get("lens"),
         "z": adata1.obsm[LENS_REP] if LENS_REP in adata1.obsm else None,
-        "radial": adata1.obs["d_cell_norm_mean"].to_numpy() if "d_cell_norm_mean" in adata1.obs else None,
     }
-    table, report = run_evidence_annotation(final_df, reference, annotation_cfg, axis_inputs)
+    table, report = run_evidence_annotation(final_df, annotation_cfg, axis_inputs)
     table = table.set_index("metaspot")
 
     first_row = ~final_df["metaspot"].duplicated().to_numpy()

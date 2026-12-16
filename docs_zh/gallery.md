@@ -30,7 +30,7 @@ CellScoper 在单张 Atera FFPE 人乳腺癌组织切片上解析了 **168,236 �
 
 ## 复现全切片绘图 { #replot-the-whole-section }
 
-该展示图基于 [10x Genomics Atera FFPE 人乳腺癌预览数据集](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer)（按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 协议使用）的归档结果。运行保留带注释细胞与 QV ≥ 20 的探针，使用三维（x, y, z）坐标并在二维平面投影展示；分析采用 `lens_count`（v1.0.0 默认规则；当前最新版默认规则已升级为 `evidence_table`）且分辨率阈值为 0.3。
+该展示图基于 [10x Genomics Atera FFPE 人乳腺癌预览数据集](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer)（按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 协议使用）的归档结果。运行保留带注释细胞与 QV ≥ 20 的探针，使用三维（x, y, z）坐标并在二维平面投影展示；分析采用 `lens_count`（v1.0.0 的注释规则；v1.1.0 改用证据表）且分辨率阈值为 0.3。
 
 按 [大规模运行指南](running.md) 跑完完整切片后，可在仓库根目录执行 [绘图脚本](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/whole_section.py) 复现该图：
 

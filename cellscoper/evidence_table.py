@@ -1,5 +1,4 @@
-"""Evidence-table labels (``annotation.evidence_label_rule: evidence_table``): known structures are named with an
-integrated table of experimental RNA localization evidence and labelled where the structure axis is confident.
+"""Evidence-table labels: known structures are named with an integrated table of experimental RNA localization evidence and labelled where the structure axis is confident.
 
 The table (``src/rna_localization_evidence.tsv``) lists, per study and assay, the genes whose RNA an experiment places
 at a structure, with the percentile of the gene's enrichment within that assay. It is built from published RNA
@@ -9,13 +8,12 @@ localization experiments only, independently of the data being annotated; a gene
    projection of 3D cells put such RNA over the nucleus. The gate (1) keeps genes shared by ER and Mitochondria.
 1. Gate per study. For every structure, each study with at least ``MIN_STUDY_GENES`` genes in the LENS decoder is
    tested on its own: W projected on the direction of 4/5 of the study's genes must rank the held-out fifth above genes
-   without evidence for the structure, compared with expression-matched random gene sets (``lens_count.structure_gate``).
+   without evidence for the structure, compared with expression-matched random gene sets (``structure_gate``).
    The z threshold is Bonferroni-corrected for the number of studies of the structure. A structure is labelled when at
    least ``MIN_PASSING_STUDIES`` of its studies pass, so a structure rests on independent experiments that agree.
    Testing studies separately keeps experiments that disagree from cancelling out.
 2. Axis markers. The structure axis (``structure_axes``) of a structure uses only genes without evidence for another
    structure of the same side, which keeps the axes apart (ER and mitochondria share about half their evidence genes).
-   ``annotation.evidence_axis_specific_cytoplasm: false`` gives cytoplasmic axes all their evidence genes.
 3. Labels. A MetaSpot takes a passing structure of its side whose false-label estimate ``q`` is at most
    ``annotation.evidence_axis_q``; among several, the one with the lowest ``q`` (ties: ``TIE_ORDER``). Other MetaSpots
    keep Nucleus / Cytosol. Where ER and mitochondria overlap, mitochondrially encoded RNA (CosMx COX1/COX2, never a
@@ -28,12 +26,11 @@ localization experiments only, independently of the data being annotated; a gene
    its layer.
    The labelled RNA of a cell side is that cell's amount of the structure at this false-label level. A structure whose
    RNA is spread evenly through a cell has no confident region there, so such cells get a lower bound.
-5. Cell-level amount (``annotation.evidence_layer_amount: cell_signal``, default; cytoplasmic structures, and nuclear
-   ones with ``annotation.evidence_amount_nuclear``, default true). The positive per-cell layer shares from (4) are
+5. Cell-level amount (all structures). The positive per-cell layer shares from (4) are
    kept as the target distribution and mapped by quantile interpolation onto cells whose ``cell_signal`` is positive
    and whose transcripts contain at least one marker gene (cells without markers or with non-positive signal get 0).
    ``cell_signal`` measures the share of the structure's axis markers among the cell side's transcripts of reference
-   genes (``covered``; or after removing its ``evidence_amount_top_genes`` most expressed genes), shrunk toward the
+   genes (``covered``), shrunk toward the
    dataset share for cells with few transcripts, so a cell rich in the structure's RNA gets a large share even when the
    structure fills it. Within each cell the share is placed on the MetaSpots with the highest structure score, the
    crossing MetaSpot only when its midpoint is within the share (``amount_layer``). Cell sides with fewer than
@@ -48,9 +45,14 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
-from .lens_count import GATE_Z, structure_gate
+from scipy.stats import rankdata
+
 from .resource_paths import bundled_resource_path
 
+GATE_Z = 3.0
+GATE_NULL_SETS = 30
+GATE_FOLDS = 5
+GATE_EXPRESSION_BINS = 10
 MIN_STUDY_GENES = 20
 MIN_PASSING_STUDIES = 2
 # Earlier tables named the mitochondrial evidence (outer membrane, matrix and whole-mitochondrion assays) OMM.
@@ -71,6 +73,65 @@ def load_evidence_table(path: Optional[str] = None, exclude_genes: Optional[Set[
     if exclude_genes:
         table = table.loc[~table.gene.isin({g.upper() for g in exclude_genes})]
     return table.groupby(["structure", "study", "gene"], as_index=False).percentile.mean()
+
+
+def _auroc(pos: np.ndarray, neg: np.ndarray) -> float:
+    """Mann-Whitney AUROC of ``pos`` above ``neg`` (ties count half)."""
+    if len(pos) == 0 or len(neg) == 0:
+        return float("nan")
+    r = rankdata(np.r_[pos, neg])
+    return float((r[: len(pos)].sum() - len(pos) * (len(pos) + 1) / 2) / (len(pos) * len(neg)))
+
+
+def _heldout_auroc(loadings: np.ndarray, members: np.ndarray, background: np.ndarray, rng: np.random.Generator,
+                   folds: int) -> float:
+    """Mean AUROC over folds: direction from the other folds' members, held-out members vs ``background`` genes."""
+    members = members.copy()
+    rng.shuffle(members)
+    bg = background.copy()
+    bg[members] = False
+    mean_all = loadings.mean(axis=0)
+    aucs = []
+    for k in range(folds):
+        held = members[k::folds]
+        train = np.setdiff1d(members, held)
+        if len(held) == 0 or len(train) == 0:
+            continue
+        score = loadings @ (loadings[train].mean(axis=0) - mean_all)
+        aucs.append(_auroc(score[held], score[bg]))
+    return float(np.mean(aucs)) if aucs else float("nan")
+
+
+def _expression_pools(marker_idx: np.ndarray, non_reference: np.ndarray, gene_totals: np.ndarray):
+    """Non-reference genes per expression decile and how many markers fall in each decile."""
+    decile = np.asarray(pd.qcut(np.log1p(np.asarray(gene_totals, float)), GATE_EXPRESSION_BINS, labels=False, duplicates="drop"))
+    return [(np.flatnonzero(non_reference & (decile == d)), int((decile[marker_idx] == d).sum())) for d in np.unique(decile)]
+
+
+def _draw_matched(pools, rng: np.random.Generator) -> np.ndarray:
+    """One random gene set with the markers' count per expression decile."""
+    return np.concatenate([rng.choice(pool, min(len(pool), need), replace=False) for pool, need in pools])
+
+
+def structure_gate(loadings: np.ndarray, marker_idx: np.ndarray, non_reference: np.ndarray, gene_totals: np.ndarray,
+                   *, seed: int = 0, n_null: int = GATE_NULL_SETS, folds: int = GATE_FOLDS) -> Dict[str, Any]:
+    """Held-out marker AUROC on the LENS decoder W against expression-matched random gene sets.
+
+    The markers are split into ``folds`` parts; W projected on the direction of the other parts must rank the held-out
+    part above ``non_reference`` genes. The same is done for ``n_null`` random gene sets matched to the markers by
+    expression decile; z = (AUROC - null mean) / null SD. ``marker_idx``: rows of ``loadings`` that are the markers;
+    ``non_reference``: genes in no reference set (background and null pool); ``gene_totals``: transcripts per row."""
+    out: Dict[str, Any] = {"markers": int(len(marker_idx)), "auroc": float("nan"), "null_mean": float("nan"),
+                           "null_sd": float("nan"), "z": float("nan"), "pass": False}
+    if len(marker_idx) < folds:
+        return out
+    rng = np.random.default_rng(seed)
+    real = _heldout_auroc(loadings, np.asarray(marker_idx), non_reference, rng, folds)
+    pools = _expression_pools(marker_idx, non_reference, gene_totals)
+    null = np.asarray([_heldout_auroc(loadings, _draw_matched(pools, rng), non_reference, rng, folds) for _ in range(n_null)], float)
+    z = (real - null.mean()) / max(float(null.std()), 1e-6)
+    out.update(auroc=real, null_mean=float(null.mean()), null_sd=float(null.std()), z=float(z), **{"pass": bool(np.isfinite(z) and z >= GATE_Z)})
+    return out
 
 
 def gate_structures(evidence: pd.DataFrame, lens: Mapping[str, Any], gene_totals: pd.Series,
@@ -154,43 +215,34 @@ def label_layers(q: Mapping[str, np.ndarray], spot_nuclear: np.ndarray, passed: 
 
 
 def cell_signal(cells: np.ndarray, gene_rank: np.ndarray, n_cells: int, n_genes: int, is_marker: np.ndarray,
-                top_genes: int, covered: Optional[np.ndarray] = None, shrink: bool = False) -> np.ndarray:
-    """Per cell: share of its transcripts from marker genes after removing the cell's own ``top_genes`` most expressed
-    genes (ties: lower ``gene_rank`` first). ``cells``/``gene_rank``: one entry per transcript of one cell side;
-    ``is_marker``: per gene rank. Removing a cell's dominant genes keeps a few very abundant genes outside the
-    reference (e.g. immunoglobulins) from diluting the marker share. NaN for cells without transcripts.
-    ``covered`` (per gene rank): instead of removing top genes, the share is taken among the genes of the evidence
-    table only, so abundant genes outside the reference leave both numerator and denominator.
-    ``shrink``: empirical-Bayes (beta-binomial) shrinkage of each cell's share toward the dataset share, with the prior
-    strength estimated from the between-cell variance, so cells with few transcripts do not take extreme ranks."""
+                covered: np.ndarray) -> np.ndarray:
+    """Per cell: share of marker genes among its transcripts of reference genes (``covered``, per gene rank), so abundant
+    genes outside the reference leave both numerator and denominator. ``cells``/``gene_rank``: one entry per transcript
+    of one cell side; ``is_marker``: per gene rank. The share is shrunk toward the dataset share by empirical Bayes
+    (beta-binomial, prior strength from the between-cell variance), so cells with few transcripts do not take extreme
+    ranks. NaN for cells without transcripts."""
     from scipy.sparse import coo_matrix
 
     m = coo_matrix((np.ones(len(cells), np.float32), (cells, gene_rank)), shape=(n_cells, n_genes)).tocsr()
     m.sum_duplicates()
-    return signal_from_counts(*signal_counts(m, is_marker, top_genes, covered), shrink)
+    return signal_from_counts(*signal_counts(m, is_marker, covered))
 
 
-def signal_counts(m, is_marker: np.ndarray, top_genes: int, covered: Optional[np.ndarray] = None) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Per cell of a cell x gene count matrix ``m`` (genes in rank order): (marker transcripts, transcripts counted, has RNA);
-    see ``cell_signal``. Cells are independent, so the parts of a large matrix can be counted one after another."""
+def signal_counts(m, is_marker: np.ndarray, covered: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Per cell of a cell x gene count matrix ``m`` (genes in rank order): (marker transcripts, transcripts of covered
+    genes, has RNA); see ``cell_signal``. Cells are independent, so the parts of a large matrix can be counted one after
+    another."""
     n_cells = m.shape[0]
     row = np.repeat(np.arange(n_cells), np.diff(m.indptr))
-    if covered is not None:
-        kept = m.data * np.asarray(covered, bool)[m.indices]
-    else:
-        order = np.lexsort((m.indices, -m.data, row))  # 每个细胞内按计数从高到低，并列按基因顺序
-        rank = np.empty(len(order), np.int64)
-        rank[order] = np.arange(len(order)) - m.indptr[row[order]]
-        kept = np.where(rank >= int(top_genes), m.data, 0.0)
+    kept = m.data * np.asarray(covered, bool)[m.indices]
     total = np.bincount(row, weights=kept, minlength=n_cells)
     marker = np.bincount(row, weights=kept * is_marker[m.indices], minlength=n_cells)
     return marker, total, np.diff(m.indptr) > 0
 
 
-def signal_from_counts(marker: np.ndarray, total: np.ndarray, has_rna: np.ndarray, shrink: bool) -> np.ndarray:
+def signal_from_counts(marker: np.ndarray, total: np.ndarray, has_rna: np.ndarray) -> np.ndarray:
     """``cell_signal`` from its per-cell counts; the shrinkage needs the counts of all cells."""
-    if shrink:
-        marker, total = _shrink_counts(marker, total)
+    marker, total = _shrink_counts(marker, total)
     with np.errstate(invalid="ignore", divide="ignore"):
         return np.where(total > 0, marker / np.maximum(total, 1e-12), np.where(has_rna, 0.0, np.nan))
 
@@ -210,8 +262,7 @@ def _shrink_counts(k: np.ndarray, n: np.ndarray) -> Tuple[np.ndarray, np.ndarray
 
 
 def amount_layer(layer: np.ndarray, score: np.ndarray, spot_cell: np.ndarray, spot_n: np.ndarray, on: np.ndarray,
-                 signal: np.ndarray, min_transcripts: int, raise_only: bool = False, rounding: str = "over",
-                 protect: Optional[np.ndarray] = None, zero_signal: Optional[np.ndarray] = None,
+                 signal: np.ndarray, min_transcripts: int, zero_signal: Optional[np.ndarray] = None,
                  min_positive_cells: int = 10) -> np.ndarray:
     """Layer whose amount follows the cell signal and whose position follows the structure score.
 
@@ -220,12 +271,9 @@ def amount_layer(layer: np.ndarray, score: np.ndarray, spot_cell: np.ndarray, sp
     (``share > 0``) from ``layer``; eligible cells with ``signal <= 0`` or ``zero_signal`` true get ``0.0``.
     If no cell has a positive share, or if at least ``min_positive_cells`` eligible cells exist while fewer than
     ``min_positive_cells`` have positive shares, ``layer`` is kept unchanged. Inside each eligible cell, MetaSpots are
-    labelled from the highest ``score`` down until the labelled transcripts reach the cell's share. Other cells keep
-    ``layer``. ``raise_only``: a cell's share is never set below its share in ``layer``, so the signal only adds RNA to
-    cells and keeps the spatial layer. ``rounding``: ``over`` labels the MetaSpot that crosses the share; ``nearest``
-    labels it only when its midpoint lies within the share, so cells with few large MetaSpots are not labelled more on
-    average. ``protect`` (per MetaSpot): MetaSpots that stay labelled whatever the cell's share (strong spatial
-    evidence)."""
+    labelled from the highest ``score`` down until the labelled transcripts reach the cell's share; the MetaSpot that
+    crosses the share is labelled only when its midpoint lies within it, so cells with few large MetaSpots are not
+    labelled more on average. Other cells keep ``layer``."""
     out = np.asarray(layer, bool).copy()
     idx = np.flatnonzero(on & (spot_n > 0))
     if not len(idx):
@@ -251,8 +299,6 @@ def amount_layer(layer: np.ndarray, score: np.ndarray, spot_cell: np.ndarray, sp
         ranks = np.empty(len(e_pos), float)
         ranks[np.argsort(sig_c[e_pos], kind="stable")] = np.linspace(0.0, 1.0, len(e_pos))
         target[e_pos] = np.interp(ranks, np.linspace(0.0, 1.0, len(pos_pool)), pos_pool)
-    if raise_only:  # 只上调：份额不低于该细胞空间层（q 阈值）的份额
-        target[e] = np.maximum(target[e], share[e])
     s = np.nan_to_num(np.asarray(score, float)[idx], nan=-np.inf)
     order = np.lexsort((-s, local))
     n_sorted = n[order]
@@ -261,10 +307,8 @@ def amount_layer(layer: np.ndarray, score: np.ndarray, spot_cell: np.ndarray, sp
     before -= np.repeat(np.cumsum(n_sorted)[first - 1] * (first > 0), np.diff(np.r_[first, len(order)]))
     t = target[local[order]] * total[local[order]]
     hit = np.isfinite(t)
-    reach = before + (n_sorted / 2 if rounding == "nearest" else 0.0)  # nearest：越线的 MetaSpot 只在中点未越线时标
+    reach = before + n_sorted / 2  # 越线的 MetaSpot 只在中点未越线时标
     out[idx[order[hit]]] = (reach[hit] < t[hit]) & (t[hit] > 0)
-    if protect is not None:
-        out[idx] |= np.asarray(protect, bool)[idx]
     return out
 
 
@@ -284,5 +328,5 @@ def labels_from_layers(layers: Mapping[str, np.ndarray], q: Mapping[str, np.ndar
     return out
 
 
-__all__ = ["MIN_PASSING_STUDIES", "MIN_STUDY_GENES", "amount_layer", "assign_labels", "axis_marker_sets", "cell_signal",
-           "exclusive_evidence", "gate_structures", "label_layers", "labels_from_layers", "load_evidence_table"]
+__all__ = ["GATE_Z", "MIN_PASSING_STUDIES", "MIN_STUDY_GENES", "amount_layer", "assign_labels", "axis_marker_sets", "cell_signal",
+           "exclusive_evidence", "gate_structures", "label_layers", "labels_from_layers", "load_evidence_table", "structure_gate"]

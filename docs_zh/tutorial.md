@@ -50,7 +50,6 @@ report = json.loads((out / "evidence_annotation_report.json").read_text())
 
 print("运行状态:", manifest["status"])
 print("统计汇总:", manifest["outputs"]["counts"])
-print("注释规则:", report["label_rule"])
 print("核质分辨率检验:", report["resolution"])
 print("通过留出验证的结构:", report["supported_structures"])
 ```

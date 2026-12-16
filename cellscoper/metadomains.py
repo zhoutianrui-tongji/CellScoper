@@ -19,7 +19,6 @@ def gene_embedding_options(m5: Mapping[str, Any]) -> Dict[str, Any]:
     return dict(
         pair_radius=m5.get('gene_embedding_pair_radius', 'auto'),
         neighbour_radius=m5.get('gene_embedding_neighbour_radius', 'auto'),
-        scale=m5.get('gene_embedding_scale', 'multiscale'),
         dim=int(m5.get('gene_embedding_dim', 32)),
         min_gene_count=int(m5.get('gene_embedding_min_gene_count', 100)),
         pseudo_count=float(m5.get('gene_embedding_pseudo_count', 5.0)),
@@ -102,8 +101,6 @@ def run_module5_simple(
             max_epochs=int(_m5.get("lens_max_epochs", 200)),
             spots_per_epoch=int(_m5.get("lens_spots_per_epoch") or 0),
             null_cells=int(_m5.get("lens_null_cells", 10000)),
-            background=str(_m5.get("lens_background", "own")),
-            absolute_position=bool(_m5.get("lens_absolute_position", False)),
             min_gene_count=int(_m5.get("gene_embedding_min_gene_count", 100)),
             max_cells=int(_m5.get("gene_embedding_max_cells", 20000)),
             seed=random_seed,
@@ -164,64 +161,37 @@ def record_metadomains(adata1: ad.AnnData, domain: np.ndarray, score: np.ndarray
     return n_domains
 
 
-def build_adata2_from_adata1_and_pointdf(
+def build_adata2_from_adata1(
     adata1: ad.AnnData,
-    point_df: pd.DataFrame,
     show_internal_progress: bool = False,
     progress_callback: Optional[Callable[[str], None]] = None,
 ) -> ad.AnnData:
+    """Module 6: one row per MetaDomain. ``X`` = mean MetaSpot transcript-frequency profile, ``layers['counts']`` =
+    summed MetaSpot counts; obs carries the MetaSpot count, geometry summaries and the most common cell."""
     import time as _time
-    _module_label = "Module 6 · Aggregate Domains into Cluster Feature Table (adata2)"
-    def _notify(desc: str):
-        if progress_callback:
-            try:
-                progress_callback(f"{_module_label} >> Start: {desc}")
-            except Exception:
-                pass
-    def _step_start(name: str):
+
+    def _step(name: str) -> float:
         if show_internal_progress:
             print(f">> Start: Module 6 · {name}")
-        _notify(name)
+        if progress_callback:
+            progress_callback(f"Module 6 · Aggregate Domains into Cluster Feature Table (adata2) >> Start: {name}")
         return _time.perf_counter()
-    def _step_done(name: str, t0: float):
+
+    def _done(name: str, t0: float) -> None:
         if show_internal_progress:
-            dt = _time.perf_counter() - t0
-            print(f"<< Done:  {name} in {dt:0.2f}s")
-    # 1) normalize rows (TF/CPM-like)
-    # Optional overall progress bar for M6 (fixed 5 steps)
-    _m6_prog = None; _m6_task = None
-    if show_internal_progress:
-        try:
-            from rich.console import Console as _Console
-            from rich.progress import Progress as _Progress, SpinnerColumn as _Spin, BarColumn as _Bar, TextColumn as _Text, TimeElapsedColumn as _Time
-            _m6_console = _Console(stderr=True)
-            if _m6_console.is_terminal:
-                _m6_prog = _Progress(_Spin(), _Text(" Building adata2"), _Bar(), _Time(), transient=True, console=_m6_console)
-                _m6_task = _m6_prog.add_task("adata2", total=5)
-                _m6_prog.start()
-        except Exception:
-            _m6_prog = None
-    t0 = _step_start("Normalize counts (TF)")
+            print(f"<< Done:  {name} in {_time.perf_counter() - t0:0.2f}s")
+
+    t0 = _step("Normalize counts (TF)")
     X1 = adata1.X.tocsr().astype(np.float32) if sp.issparse(adata1.X) else sp.csr_matrix(np.asarray(adata1.X, np.float32))
     rs = np.array(X1.sum(1)).ravel().astype(np.float32); rs[rs == 0] = 1.0
     X1_norm = X1.multiply(1.0 / rs[:, None])
-    _step_done("Normalize counts (TF)", t0)
-    if _m6_prog and _m6_task is not None:
-        try: _m6_prog.advance(_m6_task, 1)
-        except Exception: pass
-    # 2) MetaSpot -> meta-domain mapping
-    t0 = _step_start("Map metaspots to clusters")
+    _done("Normalize counts (TF)", t0)
+    t0 = _step("Map metaspots to clusters")
     sub2clu = adata1.obs['meta-domain'].astype(str).values
     clu_codes, clu_uni = pd.factorize(sub2clu, sort=False)
-    _step_done("Map metaspots to clusters", t0)
-    if _m6_prog and _m6_task is not None:
-        try: _m6_prog.advance(_m6_task, 1)
-        except Exception: pass
-    # 3) group mean to clusters.  Keep the true aggregate counts separate from
-    # the compositional mean used by the downstream enrichment model.  SCVI
-    # requires non-negative count-like input; feeding X2 (row-normalized
-    # proportions) to a negative-binomial model is statistically invalid.
-    t0 = _step_start("Aggregate metaspots -> cluster means")
+    _done("Map metaspots to clusters", t0)
+    # 均值谱（行和约为 1）与原始计数分开存：计数模型需要非负整数样的输入
+    t0 = _step("Aggregate metaspots -> cluster means")
     ones = np.ones_like(clu_codes, dtype=np.float32)
     G = sp.csr_matrix((ones, (clu_codes, np.arange(len(clu_codes)))), shape=(len(clu_uni), len(clu_codes)))
     row_sum = np.array(G.sum(1)).ravel(); row_sum[row_sum == 0] = 1.0
@@ -235,12 +205,8 @@ def build_adata2_from_adata1_and_pointdf(
         "layers_counts": "sum of raw MetaSpot gene counts per MetaDomain",
     }
 
-    _step_done("Aggregate metaspots -> cluster means", t0)
-    if _m6_prog and _m6_task is not None:
-        try: _m6_prog.advance(_m6_task, 1)
-        except Exception: pass
-    # 4) aggregate geometry stats
-    t0 = _step_start("Aggregate geometry stats per cluster")
+    _done("Aggregate metaspots -> cluster means", t0)
+    t0 = _step("Aggregate geometry stats per cluster")
     geometry_columns = [
         column
         for column in (
@@ -270,21 +236,11 @@ def build_adata2_from_adata1_and_pointdf(
             .agg(aggregation)
         )
         adata2.obs = adata2.obs.join(agg, how="left")
-    _step_done("Aggregate geometry stats per cluster", t0)
-    if _m6_prog and _m6_task is not None:
-        try: _m6_prog.advance(_m6_task, 1)
-        except Exception: pass
-    # 5) representative cell id
-    t0 = _step_start("Select representative cell per cluster")
+    _done("Aggregate geometry stats per cluster", t0)
+    t0 = _step("Select representative cell per cluster")
     rep_cell = (adata1.obs[['meta-domain','cell_id']]
               .groupby('meta-domain', observed=True)['cell_id']
               .agg(lambda x: x.value_counts().index[0]))
     adata2.obs['rep_cell_id'] = adata2.obs.index.map(rep_cell.to_dict())
-    _step_done("Select representative cell per cluster", t0)
-    if _m6_prog and _m6_task is not None:
-        try:
-            _m6_prog.advance(_m6_task, 1)
-            _m6_prog.stop()
-        except Exception:
-            pass
+    _done("Select representative cell per cluster", t0)
     return adata2

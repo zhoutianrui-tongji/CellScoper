@@ -11,8 +11,6 @@ The [execution profile](configuration.md#execution) depends on the observed numb
     ```yaml
     module5:
       lens_spots_per_epoch: 1000000
-    io:
-      write_partitioned_dataset: true
     ```
 
 === "Run command"
@@ -32,7 +30,7 @@ The [execution profile](configuration.md#execution) depends on the observed numb
 
 1. Check that `section_out/run_manifest.json` reports `completed` and compare retained transcript and cell counts against your input totals.
 2. Read `intermediate_results/execution_plan.json` under the output directory (`exact`, `sampled`, or `streaming`; inputs above `execution.sharded_min_transcripts` route through cell-sharded execution).
-3. For `streaming` with partitioned output enabled, check for both `manifest.json` and `_SUCCESS` under `final_data_dataset/`. Each cell stays in one partition — read either the partitioned directory or the single transcript table to avoid double counting.
+3. Sharded runs write transcripts to `final_data_dataset/` instead of `final_data.parquet`; check for both `_manifest.json` and `_SUCCESS` there. Each cell stays in one part file, and `pandas.read_parquet` reads the folder.
 
 [Plot a whole-section map and local views →](gallery.md#replot-the-whole-section)
 
@@ -47,6 +45,5 @@ Keep the same input paths and output directory. Run the original command with `-
 | Avoid saving intermediate checkpoints | `--no-save-intermediate` |
 | Show timing during a run | `--internal-progress` |
 | Hide input previews | `--no-show-sample` |
-| Supply a custom annotation reference | `--gold-data reference.csv` |
 
-See [resume policies](configuration.md#change-impact-and-resume) and [reference settings](configuration.md#reference) for details.
+See [resume](configuration.md#change-impact-and-resume) for details; `annotation.evidence_table_file` supplies a custom [reference](configuration.md#reference).

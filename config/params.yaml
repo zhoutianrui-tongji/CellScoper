@@ -22,57 +22,19 @@ io:
   # 比较细胞群体时用 sum(pair_obs) / sum(pair_exp)）。同一开关还输出 gene_structure_composition.parquet：每个基因每一侧
   # 的转录本落在各最终标签里的数量和比例。
   cell_structure_features: true
-  # 最终 transcript-level 输出格式
-  final_format: parquet
-
-  # h5ad 压缩方式
-  h5ad_compression: lzf
-
-  # 默认恢复策略
-  # minimal：尽可能复用已有 checkpoint
-  resume_policy: minimal
-
-  # null 表示由程序自动判断恢复位置
+  # 输出为 final_data.parquet（转录本层）和 lzf 压缩的 adata1/adata2.h5ad。
+  # 续跑：从配置、输入或代码指纹第一个变化的阶段开始重跑；null 表示由程序自动判断恢复位置
   resume_from: null
 
   # 中间结果目录名称
   intermediate_dirname: intermediate_results
 
-  # 是否额外保存 CSV 版本
-  write_csv_copy: false
-
   # 是否保存中间结果
   write_intermediate: true
-
-  # 使用轻量化中间结果，减少磁盘占用
-  lite_intermediate: true
-
-  # 中间结果是否保存 CSV
-  write_intermediate_csv: false
-
-  # 中间结果是否保存 Parquet
-  write_intermediate_parquet: false
 
   # 是否保存诊断图
   write_intermediate_figures: true
 
-  # 是否保存诊断表
-  write_diagnostic_tables: false
-
-  # 诊断表保存 CSV
-  write_diagnostic_csv: false
-
-  # 诊断表保存 Parquet
-  write_diagnostic_parquet: false
-
-  # 是否在 final_data.parquet 之外额外写一套分区 Parquet 数据集
-  write_partitioned_dataset: false
-
-  # 是否计算输入文件 hash，用于可复现性追踪
-  provenance_hash_inputs: true
-
-  # 最终 adata1.h5ad 是否只保留 X_lens 一种 MetaSpot 表示（去掉 X_gene_embedding），减小文件
-  drop_embeddings: false
 
 
 # CLI 启动时是否展示输入样例
@@ -88,7 +50,6 @@ execution:
   profile: auto
   exact_max_metaspots: 200000
   sampled_max_metaspots: 2000000
-  partition_rows: 1000000
   # Parquet input with more transcripts than sharded_min_transcripts is processed in shards of whole cells with at most
   # shard_max_transcripts each; learning, thresholds and amount ranking still use the whole section.
   sharded_min_transcripts: 600000000
@@ -101,14 +62,7 @@ execution:
 # ============================================================
 
 module1:
-  # 是否计算方向性几何特征
-  include_directional: true
-
-  # 重要：
-  # false 表示不直接使用输入中的 overlaps_nucleus 作为预测依据
-  # 而是根据 nucleus boundary 自己推断核内外位置
-  # 评估时必须保持 false，避免使用真值造成信息泄漏
-  use_input_nucleus_flags: false
+  # 核内外位置由细胞核边界推断，不使用输入表中的 overlaps_nucleus；到边界的距离取最近边界顶点。
 
   # 是否在分析前去除"外来转录本"（分割不准时混入的相邻细胞转录本）
   # 做法：先把细胞粗分成若干类型；某基因在本细胞类型中的表达量
@@ -117,11 +71,6 @@ module1:
   # 稀疏铺开、互不接触的培养细胞可以关闭
   remove_foreign_transcripts: true
   foreign_max_relative_expression: 0.2
-
-  # 到细胞/细胞核边界的距离定义
-  # vertex：到最近边界顶点的距离（历史行为，默认）
-  # edge：到多边形边的精确距离；顶点稀疏时更准确
-  boundary_distance: vertex
 
   # 几何特征 winsorization 下界百分位
   winsor_perc_low: 1
@@ -141,18 +90,11 @@ module2:
   top_g: 1024
   bow_knn_k: 12
   svd_n_components: 24
-  # 估计 IDF 时抽样：最多这么多个细胞、每个细胞最多这么多个转录本、总共最多这么多行
-  svd_sample_cells: 5000
+  # 估计 IDF 时抽样：每个细胞最多这么多个转录本、总共最多这么多行（细胞数 = 两者之比）
   max_rows_per_cell_for_svd: 256
   max_svd_rows: 100000
   # 并行处理时每个任务包含的细胞数
   parallel_chunk_cells: 8
-  # 是否用 TF-IDF、是否做 TF 归一化、IDF 计算方式（log1p / log / none）
-  use_tfidf: true
-  tf_norm: true
-  idf_mode: log1p
-  # 邻居权重：gaussian / inv / uniform
-  bow_weight_mode: gaussian
 
 
 # ============================================================
@@ -168,8 +110,7 @@ module3:
   # Validated on the 1W workload; still bounded by runtime.n_jobs and affinity.
   parallel_n_jobs: 12
 
-  # 有 z_location 时，MetaSpot 也按高度划分（三维连通和 Ward 聚类）；每个细胞的 MetaSpot 数仍按 x-y 位点数定。
-  use_z_location: true
+  # 有完整 z_location 时，MetaSpot 也按高度划分（三维连通和 Ward 聚类）；每个细胞的 MetaSpot 数仍按 x-y 位点数定。
 
   # MetaSpot = 细胞一侧（核内或核外分开切，MetaSpot 不跨越核膜）内空间连通的一块，空间约束 Ward 聚类，
   # 特征为几何 + Module 2 局部基因组成（2k-cell Xenium 审计：分侧切分让核质准确率 0.896 -> 0.951）。
@@ -207,18 +148,11 @@ module3:
 
   # 用于 MetaSpot 分割的表达/几何特征维数（取方差最大的这么多个）
   n_segmentation_features: 24
-  # MetaSpot 分割的几何部分。legacy：组成特征 + 径向距离（3 个近乎相同的列）+ 绕核夹角 + 密度，取方差最大的列；
-  # isotropic：只用局部组成 + 密度，空间紧致性只来自坐标（各方向等权），坐标占总方差的份额 = segmentation_spatial_share。
-  segmentation_geometry: legacy
-  segmentation_spatial_share: 0.333
+  # 候选特征 = 组成特征 + 径向距离 + 绕核夹角 + 局部密度
   # 细胞一侧少于这么多个转录本时整体作为一个 MetaSpot；也是未设 spatial_min_component_size 时的最小块大小
   min_segment_points: 30
 
-  # 不超过该细胞数时用线程而非进程。分割是纯 Python 计算，线程受 GIL 限制：
-  # 1000 个全转录组细胞用线程或顺序处理要 4-5 分钟，用进程约 20 秒，结果相同。
-  small_backend_cells: 32
-
-  # 顺序处理细胞阈值
+  # 不超过该细胞数时顺序处理，否则用进程并行
   sequential_cells: 32
 
 
@@ -237,23 +171,15 @@ module5:
   lens_spots_per_epoch: 0
   # 训练结束后，再把最多这么多个随机细胞的基因在细胞内打乱并编码一次，作为结构轴和 MetaDomain 发现的空模型。
   lens_null_cells: 10000
-  # LENS 预测被遮转录本时的背景组成 B：learned = 本细胞组成、低秩轮廓与全片组成的可学混合（原版）；
-  # own = 只用本细胞本侧组成（去掉该 MetaSpot，向本细胞低秩轮廓收缩 10 个伪计数），没有全片成分，
-  # LENS 只能学“这个位置与本细胞平均的差别”，不学细胞类型组成（打乱输入后不再认得参考基因）。annotation.evidence_label_rule: lens_count 需要 own。
-  # 默认 own（v1.0.0 起）。
-  lens_background: own
-  # LENS 每条转录本是否输入它在细胞里的绝对径向位置（到核、到细胞膜的相对距离）。false = 只留核/质标记和相对 MetaSpot 的位置。
-  # 本细胞背景（own）下径向位置会占满 z、盖过周围基因的信息（模拟数据上）；真实数据的留出标签不变。
-  # 默认 false（v1.0.0 起）。
-  lens_absolute_position: false
+  # LENS 预测被遮转录本时的背景组成 = 本细胞本侧组成（去掉该 MetaSpot，向本细胞低秩轮廓收缩 10 个伪计数），
+  # 所以 LENS 只学“这个位置与本细胞平均的差别”，不学细胞类型组成。转录本只输入核/质标记和相对 MetaSpot 的位置，
+  # 不输入在细胞里的径向位置。
 
   # 空间基因嵌入：学嵌入的配对半径、取邻居半径，单位与输入坐标相同；有 z_location 时按 3D 距离。
   # auto：取数据 x-y 平面"最近邻转录本中位距离"的倍数，不依赖坐标单位（µm / 像素均可）。
   gene_embedding_pair_radius: auto
   gene_embedding_neighbour_radius: auto
-  # multiscale（默认）：在 3、7、14 倍转录本平均间距三个尺度上各做一次基因嵌入后拼接，不需要选半径。
-  # density：只用 10 倍间距。
-  gene_embedding_scale: multiscale
+  # 在 3、7、14 倍转录本平均间距三个尺度上各做一次基因嵌入后拼接。
   gene_embedding_dim: 32
   # 转录本少于此数的基因不学向量；稀有配对向"无关联"收缩的伪计数
   gene_embedding_min_gene_count: 100
@@ -274,80 +200,27 @@ module5:
   metadomain_q: 0.2
 
 # ============================================================
-# Module 6
-# MetaDomain 聚合
-# ============================================================
-
-module6:
-  # 是否覆盖 h5ad compression 设置
-  h5ad_compression_override: true
-
-  # 是否保存 MetaDomain 几何形状摘要
-  save_shape_summary: true
-
-
-
-# ============================================================
 # Annotation
 # 证据注释（细胞内置换零分布 + 留出标志基因检验）
 # ============================================================
 
 annotation:
-  # 开启亚细胞注释（设为 false 或 method: none 跳过注释）
+  # 开启亚细胞注释（false = 跳过注释）。输出列：
+  #   subcellular_annotation           最终标签：每个 MetaSpot 一个结构，其余为 Nucleus / Cytosol
+  #   subcellular_label__<结构>        每个结构单独一层标签（可重叠，例如 ER 与线粒体）
+  #   subcellular_annotation_support   segmentation（核/质，来自核分割）、validated（通过按研究门控的结构）
+  # 每个 MetaSpot 对每种结构有一个连续分数：RNA 定位证据表的基因给出方向（GE 和 LENS 解码器里），分数在同一细胞侧
+  # 相邻 MetaSpot 上平均；误标估计 q 来自细胞内打乱基因的空模型。结构须按研究过 LENS 门槛（留出证据基因 vs 表达匹配
+  # 随机基因集，至少 2 个研究通过）才打标签；每个细胞标多少由细胞层面信号定（证据表覆盖基因中该结构基因的占比，
+  # 经验贝叶斯收缩），标在哪里按结构分数。见 cellscoper/evidence_table.py。
   enable: true
-  # 注释方法：evidence（结构轴规则，cellscoper/structure_axes.py）。输出列：
-  #   subcellular_annotation              最终标签：分数超过门槛的 MetaSpot 标为该结构，其余为 Nucleus / Cytosol
-  #   subcellular_annotation_support      可信度：segmentation（核/质，来自核分割）、validated（该结构在本数据上
-  #                                       通过留出基因检验）、unvalidated（未通过）
-  #   subcellular_annotation_validated    只含通过留出基因检验的结构
-  #   subcellular_annotation_exploratory  检验标准放宽一档
-  # 每个 MetaSpot 对每种结构有一个连续分数：参考标志基因只给出方向（GE 和 LENS 解码器里），分数在同一细胞侧
-  # 相邻 MetaSpot 上平均；门槛来自细胞内打乱基因的空模型，按估计的假标签比例定；留出检验只报告，不改变标签。
-  method: evidence
 
-  # 结构分数从哪里读：auto（跑了 LENS 时用 ge+lens，否则 ge）、ge、lens、ge+lens。
-  evidence_axis_source: auto
-  # 每种结构允许的假标签比例；达不到的结构记为未检出，不打标签。
+  # 误标估计 q 不超过该值的 MetaSpot 构成标签层的初值和留出检验的标签区域。
   evidence_axis_q: 0.2
   # 分数在同一细胞侧的相邻 MetaSpot 上平均，平均范围约这么多个转录本（按转录本数定，换平台不用改）。
   evidence_axis_smooth_transcripts: 50
-  # 胞质分数在定阈值前，按到细胞边界的距离分这么多个等人数档，档内减去均值（去掉群体共有的由外到内趋势）。0 = 关闭。
-  evidence_axis_radial_bands: 0
-  # 最终标签的规则：axis = 结构轴（细胞内对比）；lens_count（v1.0.0 的默认） = 每个细胞标多少由 LENS 计数决定（全片一个 Otsu 阈值，
-  # 跨细胞可比），标在哪里按计数证据与结构轴分数的细胞内排名平均；结构须过 LENS 门槛（留出参考基因 vs 表达匹配随机基因集 z >= 3）。
-  # lens_count 需要 module5.lens_background: own。见 cellscoper/lens_count.py。
-  # evidence_table（默认） = 用 RNA 定位证据表（evidence_table_file）按研究过 LENS 门槛，标签为结构轴误标估计 <= evidence_axis_q 的 MetaSpot
-  # （胞质 ER 优先，核内结构轴只用各自特有的基因）；每个细胞带标签的 RNA 即该误标水平下的结构量。见 cellscoper/evidence_table.py。
-  evidence_label_rule: evidence_table
-  # lens_count 每个结构标多少的阈值：otsu = 证据的 Otsu 阈值（份额是相对量，随机基因集也能达到相近份额）；
-  # random = 10 组表达匹配随机基因集在同一批 MetaSpot 上证据的 95% 分位（量 = 超出随机基因的部分）；
-  # permuted = 本结构权重在同表达十分位基因间打乱 10 次后证据的 95% 分位。
-  evidence_amount_threshold: otsu
-  # evidence_table 规则用的 RNA 定位证据表（列：gene、structure、study、percentile）；不填 = 包内附带的 20 项研究整合表。
+  # RNA 定位证据表（列：gene、structure、study、percentile）；不填 = 包内附带的 20 项研究整合表。
   evidence_table_file:
-  # evidence_table 规则：胞质结构轴也只用该侧结构特有的证据基因（核内本来如此）。默认 true：ER 与线粒体共享的证据基因
-  # 两条轴都不用，否则两条轴几乎重合。
-  evidence_axis_specific_cytoplasm: true
-  # evidence_table 规则，胞质结构的标签层怎样定量：cell_signal（默认）= 每个细胞标多少由细胞层面信号决定（去掉本细胞最高表达的
-  # evidence_amount_top_genes 个基因后，该结构特有参考基因占比；取 q 阈值层中非零细胞的份额作为分布，按信号分位数映射给
-  # 含该结构标志基因的合格细胞，无标志基因或信号不大于 0 的细胞置零），标在哪里按结构分数从高到低；胞质 RNA < 50 条或正份额细胞不足的细胞沿用 q 阈值层。spatial = 只用 q 阈值（细胞内对比，铺满全细胞的结构会被读少）。
-  # 量为跨细胞可比的相对量。核内结构见 evidence_amount_nuclear。
-  # cell_signal_raise（试验）= 同 cell_signal，但每个细胞的份额不低于它在 q 阈值层的份额（信号只上调，不削掉空间证据清楚的标签）。
-  evidence_layer_amount: cell_signal
-  evidence_amount_top_genes: 20
-  # true（默认）：核内结构（核斑点、核纤层、核仁）也按细胞层面信号定量（核内 RNA，去掉本细胞核内最高表达的基因），
-  # 去掉核内标签量的深度依赖；代价是核斑点的标签位置略不精确（留出基因富集低 2–8%）。false：核内只按细胞内对比（q 阈值层）。
-  evidence_amount_nuclear: true
-  # cell_signal 的细节：
-  # evidence_amount_signal：covered（默认）= 只在证据表覆盖的基因（含各结构标志基因）中算结构标志基因占比，参考外的高表达基因
-  #   （免疫球蛋白、载脂蛋白等）不进分子也不进分母；top_genes = 去掉本细胞前 evidence_amount_top_genes 个基因后在全部 RNA 中的占比。
-  # evidence_amount_shrink：true（默认）= 按细胞间方差估计的经验贝叶斯收缩，RNA 少的细胞信号向全片均值靠，不设人为强度。
-  # evidence_amount_rounding：nearest（默认）= 越过目标份额的 MetaSpot 只有中点未越线才标（RNA 少、MetaSpot 少的细胞不系统多标）；over = 总是标。
-  # evidence_amount_protect_q：q 不超过该值的 q 层 MetaSpot 不被细胞信号削掉；null（默认）= 关闭（打开会破坏同类型细胞间的量排序）。
-  evidence_amount_signal: covered
-  evidence_amount_shrink: true
-  evidence_amount_rounding: nearest
-  evidence_amount_protect_q: null
   # 留出基因检验：折数、自助抽样次数、用多少个细胞（每折都要重算表示，只影响报告）。
   evidence_validation_folds: 5
   evidence_bootstrap: 2000
@@ -356,8 +229,6 @@ annotation:
   evidence_max_cells: 10000
   # 基因在该区室内至少有这么多转录本才参与留出检验。
   evidence_min_gene_transcripts: 50
-  # 参考基因归入某一结构所需的领先幅度（0-1 归一化得分）。
-  evidence_marker_margin: 0.2
   # 数据门槛：跨半边单细胞核/质识别准确率低于该值（50% 为随机）时，判定数据不具备亚细胞分辨率，
   # 只输出 Nucleus/Cytosol。
   evidence_min_resolution: 0.7
@@ -381,8 +252,4 @@ runtime:
   # Numba 内层线程；会按 OpenBLAS 64 线程元数据上限安全截断
   numba_threads: 4
 
-  # 导入时设置的 SCANPY_N_JOBS 环境变量上限（流程本身不用 scanpy，给同一进程里的下游分析用）
-  scanpy_n_jobs: 4
-
-  # 使用 threadpoolctl 防止线程过度嵌套
-  use_threadpoolctl: true
+  # 另用 threadpoolctl 对已加载的线程池施加 blas_threads 限制
