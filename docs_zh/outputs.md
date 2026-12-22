@@ -32,6 +32,8 @@ spots.file.close()
 !!! note "如何理解结构注释标签"
     `subcellular_annotation` 每个 MetaSpot 只保留一个标签；每个结构还会输出独立布尔图层 `subcellular_label__<structure>`，图层之间可以重叠（见 [注释规则](annotation.md#label-rule)）。未归入已知结构的区域标注为分割兜底标签 `Nucleus` 或 `Cytosol`——结构标签表示该局部区域富集相应结构的参考 RNA，并非物理测量得到的细胞器膜边界。
 
+    所有结构标签的 `subcellular_annotation_support` 都是 `validated`，表示该结构通过了图 (c) 的逐项研究检验。图 (a) 的留出基因检验是另一项检查，不会去掉标签。如果某个已标注结构在图 (a) 中的区间触及或低于 1，请把它的标签当作初步结果。
+
 ## 每个细胞里各结构占多少 RNA？
 
 在 `cell_structure_features.parquet` 中，`transcript_share` 表示该细胞侧被分配给某结构的转录本比例。比较某个结构的含量时，请使用按该结构独立图层统计的 `layer_transcript_share`，并在转录本深度相近的细胞之间比较。
