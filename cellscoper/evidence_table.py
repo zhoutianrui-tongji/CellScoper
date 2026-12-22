@@ -14,6 +14,9 @@ localization experiments only, independently of the data being annotated; a gene
    Testing studies separately keeps experiments that disagree from cancelling out.
 2. Axis markers. The structure axis (``structure_axes``) of a structure uses only genes without evidence for another
    structure of the same side, which keeps the axes apart (ER and mitochondria share about half their evidence genes).
+   The gate also counts shared genes, so a structure can pass it on a small panel with few genes of its own left for the
+   axis, whose direction is then unreliable. A structure with fewer than ``MIN_AXIS_GENES`` such genes in the LENS
+   decoder is not labelled (``require_axis_genes``).
 3. Labels. A MetaSpot takes a passing structure of its side whose false-label estimate ``q`` is at most
    ``annotation.evidence_axis_q``; among several, the one with the lowest ``q`` (ties: ``TIE_ORDER``). Other MetaSpots
    keep Nucleus / Cytosol. Where ER and mitochondria overlap, mitochondrially encoded RNA (CosMx COX1/COX2, never a
@@ -55,6 +58,7 @@ GATE_FOLDS = 5
 GATE_EXPRESSION_BINS = 10
 MIN_STUDY_GENES = 20
 MIN_PASSING_STUDIES = 2
+MIN_AXIS_GENES = 50
 # Earlier tables named the mitochondrial evidence (outer membrane, matrix and whole-mitochondrion assays) OMM.
 LEGACY_NAMES = {"OMM": "Mitochondria"}
 EVIDENCE_FILE = "rna_localization_evidence.tsv"
@@ -161,6 +165,17 @@ def gate_structures(evidence: pd.DataFrame, lens: Mapping[str, Any], gene_totals
             if entry["pass"]:
                 passed.add(name)
     return passed, report
+
+
+def require_axis_genes(passed: Set[str], report: Dict[str, Any], marker_sets: Mapping[str, Sequence[str]],
+                       gene_names: Sequence[str]) -> Set[str]:
+    """Structures of ``passed`` with at least ``MIN_AXIS_GENES`` axis markers (``marker_sets``) among the LENS genes.
+    Adds the count to the gate ``report`` as ``axis_genes`` and sets ``pass`` to False for the others."""
+    measured = {str(g).upper() for g in gene_names}
+    for name, entry in report.items():
+        entry["axis_genes"] = len(measured.intersection(marker_sets.get(name, ())))
+        entry["pass"] = entry["pass"] and entry["axis_genes"] >= MIN_AXIS_GENES
+    return {name for name in passed if report[name]["pass"]}
 
 
 def exclusive_evidence(evidence: pd.DataFrame, sides: Mapping[bool, Sequence[str]]) -> pd.DataFrame:
@@ -328,5 +343,6 @@ def labels_from_layers(layers: Mapping[str, np.ndarray], q: Mapping[str, np.ndar
     return out
 
 
-__all__ = ["GATE_Z", "MIN_PASSING_STUDIES", "MIN_STUDY_GENES", "amount_layer", "assign_labels", "axis_marker_sets", "cell_signal",
-           "exclusive_evidence", "gate_structures", "label_layers", "labels_from_layers", "load_evidence_table", "structure_gate"]
+__all__ = ["GATE_Z", "MIN_AXIS_GENES", "MIN_PASSING_STUDIES", "MIN_STUDY_GENES", "amount_layer", "assign_labels", "axis_marker_sets", "cell_signal",
+           "exclusive_evidence", "gate_structures", "label_layers", "labels_from_layers", "load_evidence_table", "require_axis_genes",
+           "structure_gate"]

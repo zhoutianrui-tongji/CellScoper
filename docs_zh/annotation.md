@@ -7,6 +7,7 @@ CellScoper 只在数据支持时才标注某个结构：先用已发表 RNA 定�
 注释（`cellscoper/evidence_table.py`）基于内置的 20 项实验 RNA 定位证据表（`src/rna_localization_evidence.tsv`）：
 
 - **逐项研究 LENS 门控**：结构的每项研究若在面板上有至少 20 个基因，就在 LENS 解码器中单独与表达量匹配的随机基因集比较（z 阈值 3，按研究数做 Bonferroni 校正）；至少两项研究通过的结构才予以标注。核内结构剔除带有 ER 或线粒体证据的基因。
+- **独有基因数**：一个结构还需要测到至少 50 个独有基因，即不带同侧其他结构证据的基因。门控会计入共有基因，结构轴则不会；独有基因太少时，标签可能落在该结构 RNA 反而偏少的区域。因此几百个基因的面板可能只输出 `Nucleus`/`Cytosol`。程序会用警告列出未标注的结构，基因数见 `evidence_annotation_report.json` 中的 `evidence_table.structures.<structure>.axis_genes`。
 - **结构轴**：每侧只用不带该侧其他结构证据的基因，使 ER 与线粒体轴保持区分。方向为标志基因平均向量减去全体基因平均向量（GE 与 LENS 解码器中各算一次），在 `evidence_axis_smooth_transcripts`（`50`）个转录本尺度平滑。侧内打乱基因身份得到 `subcellular_q__*`，即该得分处假标签的估计比例。
 - **定量与定位**：每个结构先取 `q <= evidence_axis_q`（`0.2`）的 MetaSpot。转录本 ≥ 50 的细胞侧再计算结构信号——该结构标志基因在参考基因转录本中的占比，转录本少的细胞向全数据集占比收缩——并按分位数插值映射到检出标志基因的细胞上（无标志基因则为零）。细胞内按结构得分从高到低标注 MetaSpot，直到达到该细胞的份额。
 - **图层与 `subcellular_annotation`**：每个结构有一个布尔图层 `subcellular_label__<structure>`，图层之间可以重叠。`subcellular_annotation` 每个 MetaSpot 只保留一个标签（取最小 `q`，平手优先 ER），否则为 `Nucleus`/`Cytosol`。

@@ -28,7 +28,8 @@ With the packaged `config/params.yaml` the pipeline runs these steps:
    comes from the data; other MetaSpots are background (`meta-domain = -1`). **M6** pools MetaDomains into `adata2`.
 6. **Annotation** (`cellscoper/evidence_table.py`) labels known
    structures using a bundled 20-study RNA localization evidence table (`src/rna_localization_evidence.tsv`). Each study is
-   tested in the LENS decoder against expression-matched random gene sets. A structure needs support from at least two studies.
+   tested in the LENS decoder against expression-matched random gene sets. A structure needs support from at least two studies and
+   at least 50 measured genes specific to it.
    The threshold `evidence_axis_q` sets the initial label layers (`subcellular_label__<structure>`,
    which may overlap, as ER and Mitochondria do), and each cell's amount comes from the share of the structure's
    markers among its reference-gene transcripts. `subcellular_annotation` keeps one label per MetaSpot (lowest `q`), and held-out

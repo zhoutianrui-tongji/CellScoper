@@ -298,8 +298,9 @@ def run_evidence_annotation(
     in_nucleus of sampled cells); ``spot_side_size(side)`` and ``signal_counts(side, is_marker, covered)``. The MetaSpot
     column of the result then holds MetaSpot numbers.
     """
-    from .evidence_table import (TIE_ORDER, assign_labels, axis_marker_sets, exclusive_evidence, gate_structures,
-                                 label_layers, labels_from_layers, load_evidence_table)
+    from .evidence_table import (MIN_AXIS_GENES, TIE_ORDER, assign_labels, axis_marker_sets, exclusive_evidence,
+                                 gate_structures, label_layers, labels_from_layers, load_evidence_table,
+                                 require_axis_genes)
 
     options = dict(DEFAULTS)
     options.update({k: v for k, v in (config or {}).items() if k in DEFAULTS and v is not None})
@@ -377,6 +378,15 @@ def run_evidence_annotation(
                 result[f"subcellular_q__{name}"] = table[f"q__{name}"].to_numpy()[rows]
         # 结构按研究过 LENS 门槛；标签层 = 误标估计 <= evidence_axis_q 的 MetaSpot，每个结构单独一层（可重叠）
         passed, gate_report = gate_structures(evidence, lens, gene_totals, sides, seed=int(options["evidence_seed"]))
+        # 门控用一项研究的全部基因，结构轴只用独有基因：独有基因太少时轴的方向不可靠，不命名
+        gated, passed = passed, require_axis_genes(passed, gate_report, marker_sets, lens["gene_names"])
+        if gated - passed:
+            logger.warning(
+                "Evidence annotation: %s passed the study gate but not labelled; fewer than %d measured reference "
+                "genes are specific to the structure.",
+                ", ".join(f"{n} ({gate_report[n]['axis_genes']} genes)" for n in FINE_STRUCTURES if n in gated - passed),
+                MIN_AXIS_GENES,
+            )
         q_values = {name: result[f"subcellular_q__{name}"].to_numpy() for name in FINE_STRUCTURES}
         labels = assign_labels(q_values, spot_nuclear, passed, sides, broad, float(options["evidence_axis_q"]))
         layers = label_layers(q_values, spot_nuclear, passed, sides, float(options["evidence_axis_q"]))

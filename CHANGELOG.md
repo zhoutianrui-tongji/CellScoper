@@ -3,9 +3,16 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project follows Semantic Versioning.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-22
+
+Small targeted panels can lose structure labels compared with 1.1.1. Other labels are the same for the same input and
+configuration. Resuming an output directory of an earlier version reruns all stages, because checkpoints are tied to the
+source files.
 
 ### Changed
+- A structure is labelled only when at least 50 measured reference genes are specific to it, in addition to two passing
+  studies. On panels of a few hundred genes, few specific genes remain and a label could mark regions depleted of the
+  structure's RNA. The report gives the count as `axis_genes`, and a warning names the structures left out.
 - The documentation examples are Jupyter notebooks shown with their outputs and interactive plots: from RNA to structures
   (`examples/discovery.ipynb`), adding structures to a Scanpy, Squidpy or Seurat analysis
   (`examples/single_cell.ipynb`) and a whole section (`examples/whole_section.ipynb`). `discovery.ipynb` needs `plotly` and runs all 1,000 cells unless `quick = True`.
