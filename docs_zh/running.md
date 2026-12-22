@@ -1,38 +1,33 @@
 # 大规模运行
 
-## 准备整张切片运行
+## 运行整张切片
 
-建议先跑通 [自带 1,000 细胞示例](tutorial.ipynb) 确认环境无误。运行整张组织切片时，将三张 [输入表](inputs.md) 导出到 `section/` 目录，并确保所有视野间的 `cell_id` 全局唯一、转录本与边界多边形使用同一套坐标系。
+整张切片和小样本使用同一条命令。CellScoper 会根据数据大小自动调整训练方式和内存用量。
 
-[运行档位（execution profile）](configuration.md#execution) 会根据实际切分出的 MetaSpot 数量自动选择。超大切片下，可以通过 `module5.lens_spots_per_epoch` 限定 LENS 每个训练轮次随机采样的 MetaSpot 上限。转录本超过 `execution.sharded_min_transcripts` 的 Parquet 输入会自动按整细胞分片运行。保存配置为 `section.yaml` 后执行：
+```bash
+cellscoper \
+  --spatial section/spatial_transcripts.parquet \
+  --cell-boundaries section/cell_boundaries.parquet \
+  --nucleus-boundaries section/nucleus_boundaries.parquet \
+  --out-dir section_out
+```
 
-=== "`section.yaml`"
+运行前先核对 [输入表](inputs.md)：
 
-    ```yaml
-    module5:
-      lens_spots_per_epoch: 1000000
-    ```
+- 不同视野（FOV）之间的 `cell_id` 没有重复。
+- 转录本与两组多边形使用同一套坐标系。
+- 转录本表使用 Parquet 格式。超过 6 亿条转录本的切片会自动分批处理，不必一次装进内存。
 
-=== "运行命令"
+!!! info "耗时与内存"
+    一张完整的 [Atera 乳腺癌切片](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer)（168,236 个细胞、4.79 亿条转录本）在单张 24 GB 显卡上运行约 7 小时 13 分钟，内存峰值约 256 GiB。该数据由较早版本测得。
 
-    ```bash
-    cellscoper --config section.yaml \
-      --spatial section/spatial_transcripts.parquet \
-      --cell-boundaries section/cell_boundaries.parquet \
-      --nucleus-boundaries section/nucleus_boundaries.parquet \
-      --out-dir section_out --no-show-sample
-    ```
+## 检查结果
 
-!!! info "全切片实测资源参考"
-    在 [10x Genomics Atera](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) 全切片的历史运行中（**168,236 个细胞**、**479,345,287 条转录本**，共 23,713,544 个 MetaSpot，`streaming` 档位），使用单张 24 GB CUDA 显卡运行耗时约 7 小时 13 分钟，宿主内存峰值约 256 GiB。正式全量运行前建议先用代表性子集估算内存与磁盘空间。
+打开 `section_out/run_manifest.json`，`status` 为 `completed` 表示运行完成。再看 `OUTPUT_GUIDE.md` 中保留的细胞数和转录本数。
 
-## 验证输出完整性
+如果切片是分批处理的，转录本会写在 `final_data_dataset/` 文件夹里，不再写 `final_data.parquet`。`pandas.read_parquet` 可以直接读取整个文件夹。
 
-1. 检查 `section_out/run_manifest.json` 中 `status` 是否为 `completed`，核对保留的转录本数和细胞数是否符合预期。
-2. 查看输出目录下的 `intermediate_results/execution_plan.json`（`exact`、`sampled` 或 `streaming`；超过 `execution.sharded_min_transcripts` 的 Parquet 输入会自动启用全细胞分片流水线）。
-3. 分片运行把转录本写到 `final_data_dataset/`（不写 `final_data.parquet`），确认该目录下同时存在 `_manifest.json` 和 `_SUCCESS`；每个细胞的转录本落在同一个文件内，`pandas.read_parquet` 可直接读取整个目录。
-
-[查看全切片展示图与复现脚本 →](gallery.ipynb)
+[看一张完整切片：从组织到单个分子 →](gallery.ipynb)
 
 ## 断点续跑 { #resume-a-run }
 

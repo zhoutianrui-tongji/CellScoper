@@ -12,7 +12,7 @@
 
   document.addEventListener("click", function (event) {
     const img = event.target.closest(selector);
-    if (!img || img.closest("h1") || img.closest(".md-logo")) {
+    if (!img || img.closest("a") || img.closest("h1") || img.closest(".md-logo")) {
       return;
     }
     event.preventDefault();

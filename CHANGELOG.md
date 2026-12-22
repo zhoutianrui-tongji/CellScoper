@@ -5,17 +5,29 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [1.2.0] - 2026-12-22
 
-Small targeted panels can lose structure labels compared with 1.1.1. Other labels are the same for the same input and
-configuration. Resuming an output directory of an earlier version reruns all stages, because checkpoints are tied to the
-source files.
+Labels differ from 1.1.1 in two cases; otherwise they are the same for the same input and configuration.
+
+- Small targeted panels can lose structure labels, because a structure now needs at least 50 specific genes.
+- Labels change for sections with more than 1 million MetaSpots that ran with the default
+  `module5.lens_spots_per_epoch: 0`. To train on every MetaSpot in each epoch, set it to a number above the MetaSpot
+  count.
+
+Resuming an output directory of an earlier version reruns all stages, because checkpoints are tied to the source files.
 
 ### Changed
 - A structure is labelled only when at least 50 measured reference genes are specific to it, in addition to two passing
   studies. On panels of a few hundred genes, few specific genes remain and a label could mark regions depleted of the
   structure's RNA. The report gives the count as `axis_genes`, and a warning names the structures left out.
+- Whole sections need no configuration file: with `module5.lens_spots_per_epoch: 0`, LENS trains on a random 1 million
+  MetaSpots per epoch when a section has more than that. Smaller samples use all MetaSpots, in sharded runs too.
+- The workflow and annotation pages explain each step in plain words, with the details folded; the home page links to the
+  example notebooks.
 - The documentation examples are Jupyter notebooks shown with their outputs and interactive plots: from RNA to structures
   (`examples/discovery.ipynb`), adding structures to a Scanpy, Squidpy or Seurat analysis
   (`examples/single_cell.ipynb`) and a whole section (`examples/whole_section.ipynb`). `discovery.ipynb` needs `plotly` and runs all 1,000 cells unless `quick = True`.
+
+### Fixed
+- Table-of-contents links on the Chinese notebook pages jump to their headings.
 
 ## [1.1.1] - 2026-12-22
 

@@ -1,38 +1,33 @@
 # Running at scale
 
-## Prepare a whole section
+## Run a whole section
 
-Start with the [included tutorial](tutorial.ipynb) to verify your installation. For a full run, export the three [input tables](inputs.md) to `section/`. Keep cell IDs unique across fields of view and use one coordinate system for transcripts and both sets of polygons.
+A whole section uses the same command as a small sample. CellScoper adapts training and memory use to the size of your data.
 
-The [execution profile](configuration.md#execution) depends on the observed number of MetaSpots. On very large runs, `module5.lens_spots_per_epoch` limits how many randomly selected MetaSpots contribute to each training epoch. Save the settings below as `section.yaml` and run with your own section files:
+```bash
+cellscoper \
+  --spatial section/spatial_transcripts.parquet \
+  --cell-boundaries section/cell_boundaries.parquet \
+  --nucleus-boundaries section/nucleus_boundaries.parquet \
+  --out-dir section_out
+```
 
-=== "`section.yaml`"
+Check three things in the [input tables](inputs.md) first:
 
-    ```yaml
-    module5:
-      lens_spots_per_epoch: 1000000
-    ```
+- `cell_id` values are unique across fields of view.
+- Transcripts and both sets of polygons share one coordinate system.
+- The transcript table is Parquet. Sections above 600 million transcripts are then processed in parts, so they need not fit in memory.
 
-=== "Run command"
+!!! info "Time and memory"
+    A whole [Atera breast cancer section](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) (168,236 cells, 479 million transcripts) took about 7 h 13 min on one 24 GB GPU, with a peak of about 256 GiB of host memory. This was measured with an earlier version.
 
-    ```bash
-    cellscoper --config section.yaml \
-      --spatial section/spatial_transcripts.parquet \
-      --cell-boundaries section/cell_boundaries.parquet \
-      --nucleus-boundaries section/nucleus_boundaries.parquet \
-      --out-dir section_out --no-show-sample
-    ```
+## Check the result
 
-!!! info "Whole-section resource benchmark"
-    The historical [10x Genomics Atera](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) run retained **168,236 cells** and **479,345,287 transcripts** (23,713,544 MetaSpots, `streaming` profile). Using a 24 GB CUDA GPU, it took ~7 h 13 min with ~256 GiB peak host memory. Always benchmark memory and disk space on a representative subset first.
+Open `section_out/run_manifest.json`. A finished run has `status` set to `completed`. Then read `OUTPUT_GUIDE.md` for the number of cells and transcripts kept.
 
-## Verify the outputs
+If the section was processed in parts, its transcripts are in the folder `final_data_dataset/` instead of `final_data.parquet`. `pandas.read_parquet` reads the folder directly.
 
-1. Check that `section_out/run_manifest.json` reports `completed` and compare retained transcript and cell counts against your input totals.
-2. Read `intermediate_results/execution_plan.json` under the output directory (`exact`, `sampled`, or `streaming`; Parquet inputs above `execution.sharded_min_transcripts` route through cell-sharded execution).
-3. Sharded runs write transcripts to `final_data_dataset/` instead of `final_data.parquet`; check for both `_manifest.json` and `_SUCCESS` there. Each cell stays in one part file, and `pandas.read_parquet` reads the folder.
-
-[Plot a whole-section map and local views →](gallery.ipynb)
+[See a whole section, from tissue to molecules →](gallery.ipynb)
 
 ## Resume a run
 
