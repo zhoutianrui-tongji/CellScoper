@@ -36,6 +36,7 @@ nav:
       - Input tables: inputs.md
   - User guide:
       - How it works: workflow.md
+      - Structure annotation: annotation.md
       - Reading results: outputs.md
       - Running at scale: running.md
   - Examples:

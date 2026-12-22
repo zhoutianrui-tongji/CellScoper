@@ -49,4 +49,4 @@
 | 打印内部各步骤实时耗时 | `--internal-progress` |
 | 关闭输入文件前 5 行预览 | `--no-show-sample` |
 
-变更指纹机制详见 [断点续跑](configuration.md#change-impact-and-resume)；自定义 [参考证据表](configuration.md#reference) 用 `annotation.evidence_table_file`。
+变更指纹机制详见 [断点续跑](configuration.md#change-impact-and-resume)；自定义 [参考证据表](annotation.md#reference) 用 `annotation.evidence_table_file`。

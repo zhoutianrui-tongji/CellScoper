@@ -30,7 +30,19 @@ For installation instructions, whole-section examples and a complete usage guide
 
 ## Quick start
 
-After [installation](https://zhoutianrui-tongji.github.io/CellScoper/start/), run from the repository root with the included 1,000-cell example (`examples/atera/`, CUDA GPU recommended), or try the [32-cell notebook](examples/README.md) on CPU.
+Install CellScoper on Linux with Conda:
+
+```bash
+git clone https://github.com/zhoutianrui-tongji/CellScoper.git
+cd CellScoper
+conda create -n cellscoper-env python=3.11
+conda activate cellscoper-env
+python -m pip install -e .
+```
+
+The [installation guide](https://zhoutianrui-tongji.github.io/CellScoper/start/) covers Docker and GPU setup.
+
+Run the included 1,000-cell example from the repository root (about 5 minutes on a 24 GB GPU), or try the [32-cell notebook](examples/README.md) on CPU:
 
 ```bash
 cellscoper \
