@@ -26,7 +26,7 @@ rna.head()
 
 ## Step 2 — Run CellScoper
 
-Run CellScoper from the repository root after [installation](start.md):
+Run CellScoper from the repository root after [installation](start.md). It takes about 5 minutes on a 24 GB GPU:
 
 ```bash
 cellscoper \
