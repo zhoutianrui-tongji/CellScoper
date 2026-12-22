@@ -48,7 +48,7 @@ cd CellScoper
     The 1,000-cell example (2.8 million transcripts) takes about 5 minutes on an NVIDIA RTX 3090 (24 GB). The 32-cell notebook check takes about 1 minute on CPU.
 
 !!! tip "Example data and GPU check"
-    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, set `quick = True` in the notebook: [open the Atera tutorial notebook](tutorial.ipynb). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Minimum versions are listed in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). See [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt) for a tested environment.
+    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, set `quick = True` in the notebook [From RNA to structures](tutorial.ipynb). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Minimum versions are listed in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). See [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt) for a tested environment.
 
 ## Check the run
 

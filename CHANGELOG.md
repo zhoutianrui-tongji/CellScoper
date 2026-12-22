@@ -5,10 +5,20 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+Labels change for sections with more than 1 million MetaSpots that ran with the default `module5.lens_spots_per_epoch: 0`.
+To train on every MetaSpot in each epoch, set it to a number above the MetaSpot count.
+
 ### Changed
+- Whole sections need no configuration file: with `module5.lens_spots_per_epoch: 0`, LENS trains on a random 1 million
+  MetaSpots per epoch when a section has more than that. Smaller samples use all MetaSpots, in sharded runs too.
+- The workflow and annotation pages explain each step in plain words, with the details folded; the home page links to the
+  example notebooks.
 - The documentation examples are Jupyter notebooks shown with their outputs and interactive plots: from RNA to structures
   (`examples/discovery.ipynb`), adding structures to a Scanpy, Squidpy or Seurat analysis
   (`examples/single_cell.ipynb`) and a whole section (`examples/whole_section.ipynb`). `discovery.ipynb` needs `plotly` and runs all 1,000 cells unless `quick = True`.
+
+### Fixed
+- Table-of-contents links on the Chinese notebook pages jump to their headings.
 
 ## [1.1.1] - 2026-12-22
 

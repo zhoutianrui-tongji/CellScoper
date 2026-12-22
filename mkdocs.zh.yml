@@ -47,6 +47,8 @@ nav:
       - 从组织到单个分子: gallery.ipynb
   - 参考手册:
       - 参数配置: configuration.md
+hooks:
+  - scripts/notebook_heading_ids.py
 plugins:
   - search
   - mkdocs-jupyter:

@@ -6,7 +6,6 @@ The defaults suit most runs. Start with the [common settings](#common-settings);
 
 | Parameter | Default | When to change it |
 | --- | --- | --- |
-| `module5.lens_spots_per_epoch` | `0` (all) | Set `1000000` for whole sections, so each training epoch uses that many random MetaSpots. |
 | `module1.remove_foreign_transcripts` | `true` | Set `false` for sparse cultured cells that do not touch. It filters probable spillover from neighbouring cells. |
 | `module3.target_sites_per_metaspot` | `15` | Lower it for smaller MetaSpots, raise it for larger ones. It is the target number of distinct x-y transcript sites per MetaSpot. |
 | `module5.metadomain_q` | `0.2` | Lower it for stricter MetaDomain assignment. It is the accepted false share against gene-shuffled cells. |
@@ -18,8 +17,8 @@ Save only the settings you change and pass the file with `--config`:
 
 ```yaml
 # settings.yaml
-module5:
-  lens_spots_per_epoch: 1000000
+module3:
+  target_sites_per_metaspot: 20
 runtime:
   n_jobs: 24
 ```
@@ -50,9 +49,9 @@ The transcript table is written as `final_data.parquet` (sharded runs use `final
 
 ### `execution` { #execution }
 
-`profile: auto` records a profile from the realized MetaSpot count: `exact` up to `exact_max_metaspots` (200,000), `sampled` up to `sampled_max_metaspots` (2,000,000), and `streaming` above. Results do not depend on the profile; an explicit `exact` above its limit stops the run.
+Parquet inputs with more than `sharded_min_transcripts` (`600000000`) transcripts run in shards of whole cells, at most `shard_max_transcripts` (`400000000`) per shard (`cellscoper/sharded_pipeline.py`). Shards divide only per-cell work; the foreign-transcript table, gene embedding, LENS, MetaDomains, label thresholds and amount ranking use the whole section, so labels equal those of an in-memory run. Sharded runs write transcripts to `final_data_dataset/part-*.parquet` (one file per shard, with `_manifest.json` and `_SUCCESS`) and keep `X_lens` but not `X_gene_embedding` in `adata1.h5ad`. The resolved plan is saved to `intermediate_results/execution_plan.json` and `adata1.uns["execution_plan"]`.
 
-Parquet inputs with more than `sharded_min_transcripts` (`600000000`) transcripts run in shards of whole cells, at most `shard_max_transcripts` (`400000000`) per shard (`cellscoper/sharded_pipeline.py`). Shards divide only per-cell work; the foreign-transcript table, gene embedding, LENS, MetaDomains, label thresholds and amount ranking use the whole section, so labels equal those of an in-memory run. Sharded runs write transcripts to `final_data_dataset/part-*.parquet` (one file per shard, with `_manifest.json` and `_SUCCESS`), read `module5.lens_spots_per_epoch: 0` as 1,000,000, and keep `X_lens` but not `X_gene_embedding` in `adata1.h5ad`. The resolved plan is saved to `intermediate_results/execution_plan.json` and `adata1.uns["execution_plan"]`.
+`profile: auto` records a profile from the realized MetaSpot count: `exact` up to `exact_max_metaspots` (200,000), `sampled` up to `sampled_max_metaspots` (2,000,000), and `streaming` above. Results do not depend on the profile; an explicit `exact` above its limit stops the run.
 
 ### `module1` (geometry)
 
@@ -93,6 +92,7 @@ In non-sharded runs, two representations are stored in `adata1.obsm`: the spatia
 | `gene_embedding_pair_radius` / `gene_embedding_neighbour_radius` | `auto` | Radii in coordinate units, or `auto`. |
 | `gene_embedding_dim` / `gene_embedding_max_cells` | `32` / `20000` | Dimensions per scale and cells used to fit gene vectors (`gene_embedding_min_gene_count`: `100`, `gene_embedding_pseudo_count`: `5.0`). |
 | `lens_max_epochs` | `200` | Maximum training epochs (early stopping usually finishes much sooner). |
+| `lens_spots_per_epoch` | `0` (automatic) | MetaSpots per training epoch. Automatic uses all of them up to 1,000,000 and a random 1,000,000 per epoch in larger sections. |
 | `lens_null_cells` | `10000` | Cells encoded with side-shuffled gene identities as null background. |
 
 #### MetaDomains

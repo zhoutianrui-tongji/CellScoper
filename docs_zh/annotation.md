@@ -4,16 +4,26 @@ CellScoper 只在数据支持时才标注某个结构：先用已发表 RNA 定�
 
 ## 注释规则 { #label-rule }
 
-注释（`cellscoper/evidence_table.py`）基于内置的 20 项实验 RNA 定位证据表（`src/rna_localization_evidence.tsv`）：
+1. **数据里能检测到这个结构吗？** 把每项已发表研究的标志基因放到你的数据中，与表达量相近的随机基因比较。至少两项研究支持，才会标注该结构。
+2. **它在哪里？** 按 RNA 与该结构的吻合程度给每个 MetaSpot 打分，并用基因打乱的细胞判断哪些分数可能只是偶然。
+3. **每个细胞里有多少？** 该结构标志基因在细胞 RNA 中的占比决定标注多少区域，从得分最高的 MetaSpot 开始标。
 
-- **逐项研究 LENS 门控**：结构的每项研究若在面板上有至少 20 个基因，就在 LENS 解码器中单独与表达量匹配的随机基因集比较（z 阈值 3，按研究数做 Bonferroni 校正）；至少两项研究通过的结构才予以标注。核内结构剔除带有 ER 或线粒体证据的基因。
-- **结构轴**：每侧只用不带该侧其他结构证据的基因，使 ER 与线粒体轴保持区分。方向为标志基因平均向量减去全体基因平均向量（GE 与 LENS 解码器中各算一次），在 `evidence_axis_smooth_transcripts`（`50`）个转录本尺度平滑。侧内打乱基因身份得到 `subcellular_q__*`，即该得分处假标签的估计比例。
-- **定量与定位**：每个结构先取 `q <= evidence_axis_q`（`0.2`）的 MetaSpot。转录本 ≥ 50 的细胞侧再计算结构信号——该结构标志基因在参考基因转录本中的占比，转录本少的细胞向全数据集占比收缩——并按分位数插值映射到检出标志基因的细胞上（无标志基因则为零）。细胞内按结构得分从高到低标注 MetaSpot，直到达到该细胞的份额。
-- **图层与 `subcellular_annotation`**：每个结构有一个布尔图层 `subcellular_label__<structure>`，图层之间可以重叠。`subcellular_annotation` 每个 MetaSpot 只保留一个标签（取最小 `q`，平手优先 ER），否则为 `Nucleus`/`Cytosol`。
+每个结构都有一个独立图层 `subcellular_label__<structure>`，图层之间可以重叠。`subcellular_annotation` 为每个 MetaSpot 只保留一个标签；没有归入任何结构的 MetaSpot 标为 `Nucleus` 或 `Cytosol`。
+
+??? note "阈值与计算方法"
+    注释（`cellscoper/evidence_table.py`）基于内置的 20 项实验 RNA 定位证据表（`src/rna_localization_evidence.tsv`）：
+
+    - **逐项研究 LENS 门控**：结构的每项研究若在面板上有至少 20 个基因，就在 LENS 解码器中单独与表达量匹配的随机基因集比较（z 阈值 3，按研究数做 Bonferroni 校正）；至少两项研究通过的结构才予以标注。核内结构剔除带有 ER 或线粒体证据的基因。
+    - **结构轴**：每侧只用不带该侧其他结构证据的基因，使 ER 与线粒体轴保持区分。方向为标志基因平均向量减去全体基因平均向量（GE 与 LENS 解码器中各算一次），在 `evidence_axis_smooth_transcripts`（`50`）个转录本尺度平滑。侧内打乱基因身份得到 `subcellular_q__*`，即该得分处假标签的估计比例。
+    - **定量与定位**：每个结构先取 `q <= evidence_axis_q`（`0.2`）的 MetaSpot。转录本 ≥ 50 的细胞侧再计算结构信号——该结构标志基因在参考基因转录本中的占比，转录本少的细胞向全数据集占比收缩——并按分位数插值映射到检出标志基因的细胞上（无标志基因则为零）。细胞内按结构得分从高到低标注 MetaSpot，直到达到该细胞的份额。
+    - **图层与 `subcellular_annotation`**：每个结构有一个布尔图层 `subcellular_label__<structure>`，图层之间可以重叠。`subcellular_annotation` 每个 MetaSpot 只保留一个标签（取最小 `q`，平手优先 ER），否则为 `Nucleus`/`Cytosol`。
 
 ## 留出验证 { #held-out-validation }
 
-五折留出验证（`evidence_validation_folds`: `5`，`evidence_bootstrap`: `2000`，`evidence_axis_validation_cells`: `3000`，`evidence_min_gene_transcripts`: `50`）评估独立标志基因的富集度，不改动标签。`evidence_max_cells`（`10000`）限制用于设定阈值的细胞数；`evidence_seed`（`0`）。`evidence_min_resolution`（`0.7`）检验核质跨半分类准确率（`resolution.status`：`pass`、`fail`，转录本足够参与检验的基因或细胞少于 30 个时为 `indeterminate`），低于阈值时只报告 `Nucleus`/`Cytosol`（详见 [结果解读中的验证说明](outputs.md#which-labels-have-support)）。
+程序轮流留出一部分标志基因，在不使用它们的情况下标注，再检查它们的 RNA 是否富集在标注区域。这项检查不改变标签。如果数据分不清细胞核与细胞质，则只报告 `Nucleus` 和 `Cytosol`。结果的读法见[结果解读](outputs.md#which-labels-have-support)。
+
+??? note "验证参数"
+    五折留出验证（`evidence_validation_folds`: `5`，`evidence_bootstrap`: `2000`，`evidence_axis_validation_cells`: `3000`，`evidence_min_gene_transcripts`: `50`）评估独立标志基因的富集度，不改动标签。`evidence_max_cells`（`10000`）限制用于设定阈值的细胞数；`evidence_seed`（`0`）。`evidence_min_resolution`（`0.7`）检验核质跨半分类准确率（`resolution.status`：`pass`、`fail`，转录本足够参与检验的基因或细胞少于 30 个时为 `indeterminate`），低于阈值时只报告 `Nucleus`/`Cytosol`（详见 [结果解读中的验证说明](outputs.md#which-labels-have-support)）。
 
 ## 参考证据库 { #reference }
 

@@ -6,7 +6,6 @@
 
 | 参数 | 默认值 | 何时修改 |
 | --- | --- | --- |
-| `module5.lens_spots_per_epoch` | `0`（全部） | 全切片设为 `1000000`，每轮训练随机抽取这么多 MetaSpot。 |
 | `module1.remove_foreign_transcripts` | `true` | 稀疏铺开、互不接触的培养细胞设为 `false`。该选项滤除来自邻近细胞的边界溢出转录本。 |
 | `module3.target_sites_per_metaspot` | `15` | 调小得到更小的 MetaSpot，调大得到更大的 MetaSpot。数值为每个 MetaSpot 的目标独立 x-y 转录位点数。 |
 | `module5.metadomain_q` | `0.2` | 调小可使 MetaDomain 归属更严格。数值为相对基因打乱对照允许的假阳性比例。 |
@@ -18,8 +17,8 @@
 
 ```yaml
 # settings.yaml
-module5:
-  lens_spots_per_epoch: 1000000
+module3:
+  target_sites_per_metaspot: 20
 runtime:
   n_jobs: 24
 ```
@@ -50,9 +49,9 @@ runtime:
 
 ### `execution`（规模自适应执行） { #execution }
 
-`profile: auto` 根据实际切分出的 MetaSpot 数量记录档位：不超过 `exact_max_metaspots`（200,000）为 `exact`，不超过 `sampled_max_metaspots`（2,000,000）为 `sampled`，更多为 `streaming`。结果与档位无关；显式指定 `exact` 而规模超限时运行会报错停止。
+转录本总数超过 `sharded_min_transcripts`（`600000000`）的 Parquet 输入按整细胞分片运行，每片至多 `shard_max_transcripts`（`400000000`）条（`cellscoper/sharded_pipeline.py`）。分片只拆分各细胞独立的计算；外来转录本表、基因嵌入、LENS、MetaDomains、标签阈值和定量排序都基于全切片，因此标签与内存内运行一致。分片运行把转录本写到 `final_data_dataset/part-*.parquet`（每片一个文件，附 `_manifest.json` 与 `_SUCCESS`），`adata1.h5ad` 保留 `X_lens`、不含 `X_gene_embedding`。执行计划写入 `intermediate_results/execution_plan.json` 与 `adata1.uns["execution_plan"]`。
 
-转录本总数超过 `sharded_min_transcripts`（`600000000`）的 Parquet 输入按整细胞分片运行，每片至多 `shard_max_transcripts`（`400000000`）条（`cellscoper/sharded_pipeline.py`）。分片只拆分各细胞独立的计算；外来转录本表、基因嵌入、LENS、MetaDomains、标签阈值和定量排序都基于全切片，因此标签与内存内运行一致。分片运行把转录本写到 `final_data_dataset/part-*.parquet`（每片一个文件，附 `_manifest.json` 与 `_SUCCESS`），把 `module5.lens_spots_per_epoch: 0` 按 1,000,000 处理，`adata1.h5ad` 保留 `X_lens`、不含 `X_gene_embedding`。执行计划写入 `intermediate_results/execution_plan.json` 与 `adata1.uns["execution_plan"]`。
+`profile: auto` 根据实际切分出的 MetaSpot 数量记录档位：不超过 `exact_max_metaspots`（200,000）为 `exact`，不超过 `sampled_max_metaspots`（2,000,000）为 `sampled`，更多为 `streaming`。结果与档位无关；显式指定 `exact` 而规模超限时运行会报错停止。
 
 ### `module1`（几何特征与溢出去除） { #module1-geometry }
 
@@ -93,6 +92,7 @@ runtime:
 | `gene_embedding_pair_radius` / `gene_embedding_neighbour_radius` | `auto` | 坐标单位下的半径，或 `auto`。 |
 | `gene_embedding_dim` / `gene_embedding_max_cells` | `32` / `20000` | 每尺度嵌入维度与拟合基因向量的细胞上限（`gene_embedding_min_gene_count`: `100`，`gene_embedding_pseudo_count`: `5.0`）。 |
 | `lens_max_epochs` | `200` | 最大训练轮数（早停通常远早于该上限结束）。 |
+| `lens_spots_per_epoch` | `0`（自动） | 每轮训练使用的 MetaSpot 数。自动模式下，不超过 1,000,000 个时全部使用，更大的切片每轮随机抽取 1,000,000 个。 |
 | `lens_null_cells` | `10000` | 侧内打乱基因身份后编码的零对照细胞数。 |
 
 #### MetaDomains 发现
