@@ -8,6 +8,8 @@ All notable changes to this project are documented in this file. The format is b
 ### Fixed
 - `--dry-run-diff` leaves `run_manifest.json` and `effective_params.yaml` of the last run unchanged and prints the stage
   the next run would start from.
+- The log line of each structure names the held-out marker check instead of calling its result `supported`, the word used
+  for the structures that are labelled.
 
 ## [1.2.0] - 2026-12-22
 

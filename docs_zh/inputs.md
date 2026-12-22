@@ -34,6 +34,21 @@ rna = rna[rna["is_gene"] & (rna["qv"] >= 20)]
 rna.to_parquet("transcripts_filtered.parquet", index=False)
 ```
 
+??? note "Xenium 软件 3.0 之前的输出：没有 `is_gene` 列"
+    从计数矩阵取基因名，并读取同一输出目录里的 `.csv.gz` 表：
+
+    ```python
+    import pandas as pd
+    import scanpy as sc  # pip install scanpy
+
+    genes = sc.read_10x_h5("cell_feature_matrix.h5").var_names
+    rna = pd.read_csv("transcripts.csv.gz")
+    rna = rna[rna["feature_name"].isin(genes) & (rna["qv"] >= 20)]
+    rna.to_parquet("transcripts_filtered.parquet", index=False)
+    ```
+
+    两张边界表也相应换成 `cell_boundaries.csv.gz` 和 `nucleus_boundaries.csv.gz`。软件版本见 `experiment.xenium` 中的 `analysis_sw_version`。
+
 ## 细胞边界表（`--cell-boundaries`）
 
 - **必需列**：`cell_id`、`vertex_x`、`vertex_y`

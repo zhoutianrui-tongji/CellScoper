@@ -45,6 +45,8 @@ nav:
       - From tissue to molecules: gallery.ipynb
   - Reference:
       - Configuration: configuration.md
+hooks:
+  - scripts/notebook_heading_ids.py
 plugins:
   - search
   - mkdocs-jupyter:

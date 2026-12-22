@@ -34,6 +34,21 @@ rna = rna[rna["is_gene"] & (rna["qv"] >= 20)]
 rna.to_parquet("transcripts_filtered.parquet", index=False)
 ```
 
+??? note "Xenium software before 3.0: no `is_gene` column"
+    Take the gene names from the count matrix and read the `.csv.gz` tables of the same output folder:
+
+    ```python
+    import pandas as pd
+    import scanpy as sc  # pip install scanpy
+
+    genes = sc.read_10x_h5("cell_feature_matrix.h5").var_names
+    rna = pd.read_csv("transcripts.csv.gz")
+    rna = rna[rna["feature_name"].isin(genes) & (rna["qv"] >= 20)]
+    rna.to_parquet("transcripts_filtered.parquet", index=False)
+    ```
+
+    Then pass `cell_boundaries.csv.gz` and `nucleus_boundaries.csv.gz` as the two outline tables. `analysis_sw_version` in `experiment.xenium` gives the software version.
+
 ## Cell boundaries (`--cell-boundaries`)
 
 - **Required columns**: `cell_id`, `vertex_x`, `vertex_y`
