@@ -19,14 +19,14 @@ Exclude background (`-1`) when counting domains. When reading older runs, check 
 
 ## Which labels have support?
 
-Open `evidence_annotation_report.json`. Check `resolution.determinable` and `resolution.status` (`pass`, `fail`, or `indeterminate`) before interpreting `resolution.passed`. Check `supported_structures` for the final calls.
+Open `evidence_annotation_report.json`. Check `resolution.determinable` and `resolution.status` (`pass`, `fail`, or `indeterminate`) before interpreting `resolution.passed`. A `fail` leaves only segmentation labels. With `indeterminate`, annotation proceeds without the resolution check. Review `supported_structures` alongside the separate held-out validation results.
 
 !!! note "Interpreting annotation labels"
     `subcellular_annotation` keeps one label per MetaSpot; each structure also writes a boolean layer `subcellular_label__<structure>`, and layers may overlap (see the [label rule](configuration.md#label-rule)). The fallback labels `Nucleus` and `Cytosol` describe segmentation — a structure label indicates RNA enrichment, not a measured organelle boundary.
 
 ## How much RNA carries a label?
 
-In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. Compare cells at matched RNA depth; the pair `concentration` statistic measures spatial arrangement separately without depth bias. See the [feature definitions](configuration.md#cell-x-structure-table).
+In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. Use `layer_transcript_share` for overlapping structure layers. Missing values indicate an unavailable layer. Compare cells at matched RNA depth and use `concentration` to assess spatial clustering. See the [feature definitions](configuration.md#cell-x-structure-table).
 
 ```python
 import pandas as pd

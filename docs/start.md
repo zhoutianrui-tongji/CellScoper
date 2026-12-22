@@ -4,11 +4,16 @@ Use Linux with Conda and Python 3.9 or newer. A CUDA GPU is recommended for LENS
 
 ## Install and run { #install-cellscoper }
 
+Clone the repository, then choose one installation method from its root directory.
+
+```bash
+git clone https://github.com/zhoutianrui-tongji/CellScoper.git
+cd CellScoper
+```
+
 === "Conda (GPU, recommended)"
 
     ```bash
-    git clone https://github.com/zhoutianrui-tongji/CellScoper.git
-    cd CellScoper
     conda create -n cellscoper-env python=3.11
     conda activate cellscoper-env
     python -m pip install -e .
@@ -36,11 +41,11 @@ Use Linux with Conda and Python 3.9 or newer. A CUDA GPU is recommended for LENS
       --spatial examples/atera/spatial_transcripts.parquet \
       --cell-boundaries examples/atera/cell_boundaries.parquet \
       --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
-      --out-dir container_out
+      --out-dir sample_out
     ```
 
-!!! tip "No extra download needed & GPU check"
-    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, [open the Atera tutorial notebook](gallery.md#try-the-smaller-tutorial). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Dependencies are pinned in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt).
+!!! tip "Example data and GPU check"
+    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, [open the Atera tutorial notebook](gallery.md#try-the-smaller-tutorial). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Minimum versions are listed in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). See [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt) for a tested environment.
 
 ## Check the run
 

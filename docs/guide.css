@@ -168,6 +168,11 @@
   background: #0f172a;
 }
 
+.md-typeset .tabbed-set .tabbed-labels {
+  margin-inline: 0;
+  max-width: 100%;
+}
+
 .md-typeset .tabbed-labels > label {
   font-size: 0.72rem;
   font-weight: 600;

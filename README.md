@@ -30,7 +30,7 @@ For installation instructions, whole-section examples and a complete usage guide
 
 ## Quick start
 
-After [installation](https://zhoutianrui-tongji.github.io/CellScoper/start/), run from the repository root with the included 1,000-cell example (`examples/atera/`, CUDA GPU recommended), or try the [32-cell notebook](examples/discovery.ipynb) on CPU.
+After [installation](https://zhoutianrui-tongji.github.io/CellScoper/start/), run from the repository root with the included 1,000-cell example (`examples/atera/`, CUDA GPU recommended), or try the [32-cell notebook](examples/README.md) on CPU.
 
 ```bash
 cellscoper \

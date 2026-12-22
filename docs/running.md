@@ -29,14 +29,17 @@ The [execution profile](configuration.md#execution) depends on the observed numb
 ## Verify the outputs
 
 1. Check that `section_out/run_manifest.json` reports `completed` and compare retained transcript and cell counts against your input totals.
-2. Read `intermediate_results/execution_plan.json` under the output directory (`exact`, `sampled`, or `streaming`; inputs above `execution.sharded_min_transcripts` route through cell-sharded execution).
+2. Read `intermediate_results/execution_plan.json` under the output directory (`exact`, `sampled`, or `streaming`; Parquet inputs above `execution.sharded_min_transcripts` route through cell-sharded execution).
 3. Sharded runs write transcripts to `final_data_dataset/` instead of `final_data.parquet`; check for both `_manifest.json` and `_SUCCESS` there. Each cell stays in one part file, and `pandas.read_parquet` reads the folder.
 
 [Plot a whole-section map and local views →](gallery.md#replot-the-whole-section)
 
 ## Resume a run
 
-Keep the same input paths and output directory. Run the original command with `--dry-run-diff` to preview which stages would rerun, then remove that flag to execute. The default policy checks which stages are affected by configuration or input changes.
+Repeat the original command with the same inputs and output directory. Sharded runs track completed steps separately. The stage selector `--resume-from` and the stage preview below apply only to non-sharded runs.
+
+!!! warning "Previewing a run updates its records"
+    `--dry-run-diff` previews stages but overwrites `run_manifest.json` and `effective_params.yaml`. Save copies first if you need the previous records. Run again without the flag to execute.
 
 | Task | Option |
 | --- | --- |

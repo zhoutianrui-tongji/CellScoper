@@ -15,18 +15,18 @@ print(spots.obs["subcellular_annotation_support"].value_counts())
 spots.file.close()
 ```
 
-计数时请排除背景 `-1`（部分汇总对象会保留 `-1` 这一行）。如果所有 MetaSpot 都是 `-1`，说明该样本中没有检测到通过双半重复性检验的非背景结构域。MetaDomain 编号仅在单次运行内有效，跨样本比对时请对比其解码器基因谱与空间分布模式。
+计数时请排除背景 `-1`。v1.0.0 的汇总数字包含背景行，读取旧结果时请直接核对编号。如果所有 MetaSpot 都是 `-1`，说明该样本中没有检测到通过双半重复性检验的非背景结构域。MetaDomain 编号仅在单次运行内有效，跨样本比对时请对比其解码器基因谱与空间分布模式。
 
 ## 哪些结构注释得到了参考支持？ { #which-labels-have-support }
 
-打开 `evidence_annotation_report.json`，在解读 `resolution.passed` 之前请先检查 `resolution.determinable` 与 `resolution.status`（`pass`、`fail` 或 `indeterminate`），并查看 `supported_structures`。
+打开 `evidence_annotation_report.json`，在解读 `resolution.passed` 之前请先检查 `resolution.determinable` 与 `resolution.status`（`pass`、`fail` 或 `indeterminate`）。`fail` 时只保留分割标签。`indeterminate` 表示无法判断分辨率，程序仍会继续注释。请结合独立的留出验证结果解读 `supported_structures`。
 
 !!! note "如何理解结构注释标签"
     `subcellular_annotation` 每个 MetaSpot 只保留一个标签；每个结构还会输出独立布尔图层 `subcellular_label__<structure>`，图层之间可以重叠（见 [注释规则](configuration.md#label-rule)）。未归入已知结构的区域标注为分割兜底标签 `Nucleus` 或 `Cytosol`——结构标签表示该局部区域富集相应结构的参考 RNA，并非物理测量得到的细胞器膜边界。
 
 ## 每个细胞里各结构占多少 RNA？
 
-在 `cell_structure_features.parquet` 中，`transcript_share` 表示该细胞侧被分配给某结构的转录本比例（用于跨细胞对比时请控制 RNA 测序深度一致）；`concentration` 则衡量空间成对共定位紧密度，无深度偏差。详见 [特征定义说明](configuration.md#cell-x-structure-table)。
+在 `cell_structure_features.parquet` 中，`transcript_share` 表示该细胞侧被分配给某结构的转录本比例。`layer_transcript_share` 统计可重叠的结构图层，缺失值表示没有对应图层。比较细胞时请匹配转录本深度，用 `concentration` 衡量空间聚集程度。详见 [特征定义说明](configuration.md#cell-x-structure-table)。
 
 ```python
 import pandas as pd

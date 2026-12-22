@@ -3,7 +3,7 @@
 本教程以仓库自带的 **1,000 细胞 Atera 乳腺癌示例数据**（`examples/atera/`）为例，从原始空间坐标一路走到质控检验、单细胞四视图展示，并演示如何把结果整合回你已有的细胞类型注释或 Scanpy `AnnData` 分析中。
 
 !!! tip "交互式 Notebook 版本"
-    仓库自带可运行 Notebook [`examples/discovery.ipynb`](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/discovery.ipynb)（覆盖第 1–4 步，支持设置 `quick = True` 在 32 个细胞上用 CPU 几秒跑通）。
+    仓库自带可运行 Notebook [`examples/discovery.ipynb`](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/discovery.ipynb)（覆盖第 1–4 步，支持设置 `quick = True` 在 32 个细胞上用 CPU 验证安装）。
 
 ## 第 1 步：检查三张输入表
 
@@ -26,7 +26,7 @@ rna.head()
 
 ## 第 2 步：运行 CellScoper
 
-在仓库根目录执行以下命令（在 CUDA GPU 上跑完 1,000 个细胞只需几分钟）：
+[安装完成](start.md)后，在仓库根目录执行以下命令：
 
 ```bash
 cellscoper \
@@ -38,7 +38,7 @@ cellscoper \
 
 ## 第 3 步：核对质控与参考验证报告
 
-在解释生物学差异之前，先确认运行状态为 `completed`，检查 `resolution.status` 与通过验证的结构列表，并查看 `sample_out/figures/01–10_*.png`（详见 `sample_out/OUTPUT_GUIDE.md`）：
+在解释生物学差异之前，先确认运行状态为 `completed`，检查 `resolution.status` 与证据表支持的结构列表，并查看 `sample_out/figures/01–10_*.png`（详见 `sample_out/OUTPUT_GUIDE.md`）：
 
 ```python
 import json
@@ -51,17 +51,17 @@ report = json.loads((out / "evidence_annotation_report.json").read_text())
 print("运行状态:", manifest["status"])
 print("统计汇总:", manifest["outputs"]["counts"])
 print("核质分辨率检验:", report["resolution"])
-print("通过留出验证的结构:", report["supported_structures"])
+print("证据表支持的结构:", report["supported_structures"])
 ```
 
 !!! note "诊断图重点看这几张"
-    - `02_metaspots.png` 与 `04_lens_training.png`：确认 MetaSpot 大小约 15 个位点、LENS 留出预测收益为正。
-    - `06_metadomains.png`：检查各个 MetaDomain 的大小、双半重复性以及是否带有跨核边界标记。
-    - `07_annotation_validation.png`：确认每个已标注结构在留出参考基因上的富集倍数大于 1.0。
+    - `02_metaspots.png` 和 `04_lens_training.png` 展示 MetaSpot 大小和训练期间的留出预测收益。
+    - `06_metadomains.png` 展示各域的大小、核内占比和排名靠前的基因。
+    - `07_annotation_validation.png` 提供留出验证结果时，请查看富集倍数和置信区间。验证结果不会改变标签。
 
 ## 第 4 步：查看 MetaDomains 并绘制单细胞四联图
 
-读取 `adata1.h5ad` 查看无监督发现的 MetaDomains 及其富集 Top 基因，并用 `final_data.parquet` 画出同一个代表性细胞的四视图（RNA 坐标 → MetaSpots → MetaDomains → 结构注释）：
+读取 `adata1.h5ad` 查看无监督发现的 MetaDomains 及其富集 Top 基因，并用 `final_data.parquet` 画出所选细胞的四视图（RNA 坐标 → MetaSpots → MetaDomains → 结构注释）：
 
 ```python
 import anndata as ad
@@ -128,8 +128,6 @@ plt.show()
 
 ```python
 features = pd.read_parquet(out / "cell_structure_features.parquet")
-
-# 提取结构注释份额（如想看无监督域，改成 kind == "metadomain"）
 struct_tbl = features.loc[features["kind"] == "structure"].copy()
 share_matrix = struct_tbl.pivot_table(
     index="cell_id", columns="feature", values="layer_transcript_share", aggfunc="mean"
@@ -139,12 +137,14 @@ share_matrix = struct_tbl.pivot_table(
 adata_cells.obs = adata_cells.obs.join(share_matrix, how="left")
 ```
 
-### 5b. 跨细胞类型 / 条件比较空间聚集度（无深度偏差）
+若要分析 MetaDomain，请筛选 `kind == "metadomain"`，使用 `transcript_share`，并按 `feature` 和 `in_nucleus` 两列展开，分别保留核内和核外的份额。
+
+### 5b. 跨细胞类型 / 条件比较空间聚集度
 
 `transcript_share` / `layer_transcript_share` 会随转录本深度和 `reference_coverage` 变化。做跨细胞类型或处理组比较时：
 
 1. 先核对各细胞类型的 `reference_coverage`，并在匹配转录本深度下对比份额；
-2. 用 `pooled_concentration`（按组汇总 `sum(pair_obs) / sum(pair_exp)`）比较结构在细胞内的空间聚集程度，该指标不受转录本深度偏差影响：
+2. 用 `pooled_concentration`（按组汇总 `sum(pair_obs) / sum(pair_exp)`）比较结构在细胞内的空间聚集程度（该比值期望上不受深度影响）：
 
 ```python
 from cellscoper.cell_features import pooled_concentration

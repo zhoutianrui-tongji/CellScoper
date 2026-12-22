@@ -24,19 +24,22 @@
     ```
 
 !!! info "全切片实测资源参考"
-    在 [10x Genomics Atera](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) 全切片（**168,236 个细胞**、**479,345,287 条转录本**，共 23,713,544 个 MetaSpot，`streaming` 档位）上，使用单张 24 GB CUDA 显卡运行耗时约 7 小时 13 分钟，宿主内存峰值约 256 GiB。正式全量运行前建议先用代表性子集估算内存与磁盘空间。
+    在 [10x Genomics Atera](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) 全切片的历史运行中（**168,236 个细胞**、**479,345,287 条转录本**，共 23,713,544 个 MetaSpot，`streaming` 档位），使用单张 24 GB CUDA 显卡运行耗时约 7 小时 13 分钟，宿主内存峰值约 256 GiB。正式全量运行前建议先用代表性子集估算内存与磁盘空间。
 
 ## 验证输出完整性
 
 1. 检查 `section_out/run_manifest.json` 中 `status` 是否为 `completed`，核对保留的转录本数和细胞数是否符合预期。
-2. 查看输出目录下的 `intermediate_results/execution_plan.json`（`exact`、`sampled` 或 `streaming`；超过 `execution.sharded_min_transcripts` 会自动启用全细胞分片流水线）。
+2. 查看输出目录下的 `intermediate_results/execution_plan.json`（`exact`、`sampled` 或 `streaming`；超过 `execution.sharded_min_transcripts` 的 Parquet 输入会自动启用全细胞分片流水线）。
 3. 分片运行把转录本写到 `final_data_dataset/`（不写 `final_data.parquet`），确认该目录下同时存在 `_manifest.json` 和 `_SUCCESS`；每个细胞的转录本落在同一个文件内，`pandas.read_parquet` 可直接读取整个目录。
 
 [查看全切片展示图与复现脚本 →](gallery.md#replot-the-whole-section)
 
-## 断点续跑（Resume）
+## 断点续跑 { #resume-a-run }
 
-保持输入文件路径与 `--out-dir` 不变，先在原命令后加上 `--dry-run-diff` 预览哪些阶段需要重算，确认无误后去掉该参数即可继续运行。默认策略会自动检测配置与输入变更影响范围：
+保持输入文件和输出目录不变，重新执行原命令即可续跑。分片运行单独记录已完成的步骤。指定起始阶段的 `--resume-from` 和下方的阶段预览只适用于非分片运行。
+
+!!! warning "预览会改写运行记录"
+    `--dry-run-diff` 会预览重跑阶段，同时覆盖 `run_manifest.json` 和 `effective_params.yaml`。如需保留原记录，请先备份这两个文件。正式运行时去掉该参数。
 
 | 任务 | 命令行参数 |
 | --- | --- |

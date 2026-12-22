@@ -55,6 +55,8 @@ Discover subcellular domains from RNA positions, annotate known structures with 
 
 === "Whole section"
 
+    Prepare `section.yaml` and the input tables as described in [Running at scale](running.md).
+
     ```bash
     cellscoper --config section.yaml \
       --spatial section/spatial_transcripts.parquet \

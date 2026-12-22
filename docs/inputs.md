@@ -3,20 +3,32 @@
 CellScoper expects three primary tabular inputs (CSV or Parquet, auto-detected), with fixed required columns as below.
 
 !!! tip "10x Xenium compatibility"
-    10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. For CosMx or custom segmentations, rename the columns to match the schema below.
+    10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. [Filter the transcript table](#filter-transcripts) before the run. For CosMx or custom segmentations, rename the columns to match the schema below.
 
 ## Transcripts (`--spatial`)
 
 - **Required columns**: `cell_id`, `x_location`, `y_location`, `feature_name`
 - **Optional columns**:
-  - `z_location`: transcript height in the same unit as `x_location`/`y_location` (e.g. Xenium `transcripts.parquet`). When present, the spatial gene embedding finds neighbours in 3D.
-  - `overlaps_nucleus`: values `0/1` or `true/false`. Optional and not used: nuclear membership is computed from nucleus polygons.
+    - `z_location`: transcript height in the same unit as `x_location`/`y_location` (e.g. Xenium `transcripts.parquet`). When the column has no missing values, the spatial gene embedding finds neighbours in 3D.
+    - `overlaps_nucleus`: values `0/1` or `true/false`. Values are checked on input. Nucleus polygons determine nuclear membership.
 
 ```csv
 cell_id,x_location,y_location,feature_name
 C001,102.3,55.8,ACTB
 C001,98.1,60.2,GAPDH
 C002,210.0,120.5,TUBB
+```
+
+### Filter transcripts { #filter-transcripts }
+
+CellScoper treats every `feature_name` as a gene and uses every row assigned to a retained cell. Remove control features and low-quality transcripts first. For Xenium, keep gene features with a quality value of at least 20, the default threshold of the 10x cell-feature matrix:
+
+```python
+import pandas as pd
+
+rna = pd.read_parquet("transcripts.parquet")
+rna = rna[rna["is_gene"] & (rna["qv"] >= 20)]
+rna.to_parquet("transcripts_filtered.parquet", index=False)
 ```
 
 ## Cell boundaries (`--cell-boundaries`)
@@ -40,6 +52,7 @@ C002,200.0,140.0
 
 - **Required columns**: `cell_id`, `vertex_x`, `vertex_y`
 - **Meaning**: identical schema to cell boundaries; vertices sharing a `cell_id` define the nuclear polygon of that cell.
+- **One nucleus per cell**: supply one polygon for each `cell_id`. Vertices from several nuclei under one `cell_id` are joined into a single convex outline, and cytoplasm between the nuclei is counted as nuclear.
 
 ```csv
 cell_id,vertex_x,vertex_y
@@ -57,5 +70,6 @@ C002,205.0,125.0
 
 !!! warning "Verify IDs & coordinate frame"
     - Only cells present in **all three tables** enter preprocessing; check that `cell_id` formats match exactly (including suffixes and leading zeros).
+    - Cells without a nucleus polygon are removed, together with their transcripts.
     - Transcript coordinates and both boundary polygon tables must share the exact same coordinate frame and units.
     - Top-5 sampling previews print automatically unless `--no-show-sample` is passed.

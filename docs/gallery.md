@@ -20,7 +20,7 @@ Of 23,713,544 MetaSpots, 6,813,080 (28.7%) were assigned to a domain. The remain
 
 A cell can contain several domains. All three carried the nuclear-boundary flag in this run. Their RNA profiles track the nuclear–cytoplasmic contrast across the segmented boundary, so the count alone does not establish three distinct organelles.
 
-A separate `lens_count` test supported five reference labels across the section: nucleolus, nuclear lamina, nuclear speckle, endoplasmic reticulum (ER) and outer mitochondrial membrane (OMM). Nucleus and Cytosol are segmentation labels. See [how to read the results](outputs.md).
+The archived v1.0.0 run supported five reference labels across the section: nucleolus, nuclear lamina, nuclear speckle, endoplasmic reticulum (ER) and outer mitochondrial membrane (OMM). Nucleus and Cytosol are segmentation labels. See [how to read the results](outputs.md).
 
 ## How the field was chosen
 
@@ -30,9 +30,9 @@ The field illustrates local organization. All totals above use the entire analyz
 
 ## Replot the whole section
 
-This figure uses archived whole-section results from the [10x Genomics Atera FFPE human breast cancer preview dataset](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The run retained annotated cells and gene probes with QV ≥ 20, used x, y and z transcript coordinates and projected the field onto x and y for display. The analysis used `lens_count` (the v1.0.0 label rule; v1.1.0 uses the evidence table) and a resolution threshold of 0.3.
+This figure uses archived whole-section results from the [10x Genomics Atera FFPE human breast cancer preview dataset](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The run retained annotated cells and gene transcripts with QV ≥ 20, used x, y and z transcript coordinates and projected the field onto x and y for display. The archived run used a resolution threshold of 0.3. Version 1.1.0 uses the evidence table and a default threshold of 0.7, so labels may differ.
 
-After [running the whole section](running.md), run the [plotting script](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/whole_section.py) from the repository root with the matching cell polygons.
+After [running the whole section](running.md), run the [plotting script](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/whole_section.py) from the repository root with matching cell polygons. The script requires non-sharded output.
 
 ```bash
 python examples/whole_section.py section_out section/cell_boundaries.parquet section_out/atera-section.png

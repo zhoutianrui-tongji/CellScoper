@@ -26,7 +26,7 @@ rna.head()
 
 ## Step 2 — Run CellScoper
 
-Run CellScoper from the repository root (a CUDA GPU runs 1,000 cells in a few minutes):
+Run CellScoper from the repository root after [installation](start.md):
 
 ```bash
 cellscoper \
@@ -55,19 +55,18 @@ print("Supported structures:", report["supported_structures"])
 ```
 
 !!! note "What to look for in the diagnostic figures"
-    - `02_metaspots.png` & `04_lens_training.png`: verify MetaSpot sizes (~15 sites) and positive held-out LENS gain.
-    - `06_metadomains.png`: check MetaDomain sizes, split-half reproducibility, and whether any domain carries the nuclear-boundary flag.
-    - `07_annotation_validation.png`: confirm held-out marker enrichment (> 1.0) for each supported structure.
+    - `02_metaspots.png` and `04_lens_training.png`: inspect MetaSpot sizes and held-out gain over training.
+    - `06_metadomains.png`: compare domain sizes, nuclear fractions and top genes.
+    - `07_annotation_validation.png`: inspect held-out enrichment and confidence intervals when available. These checks do not change the labels.
 
 ## Step 4 — Inspect MetaDomains & plot a single cell
 
-Read `adata1.h5ad` to inspect discovered MetaDomains and their top enriched genes, then plot four matched views (RNA coordinates, MetaSpots, MetaDomains, and structure labels) for a representative cell:
+Read `adata1.h5ad` to inspect discovered MetaDomains and their top enriched genes, then plot four matched views (RNA coordinates, MetaSpots, MetaDomains, and structure labels) for a cell selected to show domain diversity:
 
 ```python
 import anndata as ad
 import matplotlib.pyplot as plt
 import pandas as pd
-from matplotlib.lines import Line2D
 
 # 1. Inspect discovered MetaDomains
 spots = ad.read_h5ad(out / "adata1.h5ad", backed="r")
@@ -129,8 +128,6 @@ Pivot `cell_structure_features.parquet` into a `cell × structure` table and att
 
 ```python
 features = pd.read_parquet(out / "cell_structure_features.parquet")
-
-# Keep annotated structures (or filter kind == "metadomain" for MD0, MD1, ...)
 struct_tbl = features.loc[features["kind"] == "structure"].copy()
 share_matrix = struct_tbl.pivot_table(
     index="cell_id", columns="feature", values="layer_transcript_share", aggfunc="mean"
@@ -140,12 +137,14 @@ share_matrix = struct_tbl.pivot_table(
 adata_cells.obs = adata_cells.obs.join(share_matrix, how="left")
 ```
 
-### 5b. Compare spatial arrangement across cell types (depth-unbiased)
+For MetaDomains, select `kind == "metadomain"` and use `transcript_share`. Pivot on both `feature` and `in_nucleus` to keep the two cell sides separate.
 
-Raw `transcript_share` / `layer_transcript_share` grows with transcript depth and depends on `reference_coverage`. When comparing cell types or conditions:
+### 5b. Compare spatial arrangement across cell types
+
+Both `transcript_share` and `layer_transcript_share` can vary with transcript depth and `reference_coverage`. When comparing cell types or conditions:
 
 1. Check `reference_coverage` per cell type before comparing amounts, and compare shares at matched transcript depth.
-2. Use `pooled_concentration` (`sum(pair_obs) / sum(pair_exp)`) to compare spatial clustering of a structure without depth bias:
+2. Use `pooled_concentration` (`sum(pair_obs) / sum(pair_exp)`) to compare spatial clustering of a structure; the ratio has no depth bias in expectation:
 
 ```python
 from cellscoper.cell_features import pooled_concentration

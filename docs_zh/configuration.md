@@ -11,7 +11,7 @@
 
 ## `io`（输入与输出） { #io }
 
-转录本表写为 `final_data.parquet`，AnnData 以 lzf 压缩写为 `.h5ad`；输入文件与内置参考表的 SHA-256 记录在 `run_manifest.json` 中。
+转录本表写为 `final_data.parquet`（分片运行写入 `final_data_dataset/`），AnnData 以 lzf 压缩写为 `.h5ad`；输入文件与内置参考表的 SHA-256 记录在 `run_manifest.json` 中。
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -33,7 +33,7 @@
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
-| `remove_foreign_transcripts` | `true` | 滤除来自邻近细胞的边界溢出转录本（实测约占总转录本 5–6%）。 |
+| `remove_foreign_transcripts` | `true` | 滤除来自邻近细胞的边界溢出转录本。 |
 | `foreign_max_relative_expression` | `0.2` | 若某基因在当前细胞粗表达类群中的水平 ≤ 最高表达类群的 `0.2` 倍，则判定为外来转录本并过滤。 |
 | `winsor_perc_low` / `winsor_perc_high` | `1` / `99` | 几何特征极值缩尾百分位。 |
 
@@ -51,7 +51,8 @@
 | `min_metaspots_per_cell` / `max_metaspots_per_cell` | `20` / `1000` | 单细胞 MetaSpot 数上下限。 |
 | `n_segmentation_features` | `24` | 参与 Ward 聚类的最大方差特征数。 |
 | `min_segment_points` | `30` | 转录本数少于该值的细胞侧直接作为单个 MetaSpot。 |
-| `spatial_connectivity_k` / `_quantile` / `_factor` | `8` / `0.9` / `1.5` | 空间邻接图上限控制（k 近邻且不超过最邻近间距分位数的指定倍数）。 |
+| `spatial_connectivity_k` / `spatial_radius_quantile` / `spatial_radius_factor` | `8` / `0.9` / `1.5` | 空间邻接图上限控制（k 近邻且不超过最邻近间距分位数的指定倍数）。 |
+| `spatial_smoothing_iterations` / `spatial_smoothing_min_fraction` | `1` / `0.6` | 未使用约束聚类时的平滑轮数和更改标签所需的最低加权票数占比。 |
 | `spatial_min_component_size` | `5` | 小于该阈值的孤立碎片并入相邻区块。 |
 | `spatial_compactness` | `1.0` | Ward 聚类中空间坐标的权重。 |
 | `parallel_chunk_cells` / `parallel_n_jobs` / `sequential_cells` | `256` / `12` / `32` | 仅影响调度，不改变结果。 |
@@ -60,7 +61,7 @@
 
 ### MetaSpot 表征
 
-两部分均存入 `adata1.obsm`：空间基因嵌入 `X_gene_embedding`（`cellscoper/spatial_gene_embedding.py`，拼接 3×、7×、14× 中位最近邻距离三个尺度）与 **LENS**（`X_lens`，`cellscoper/lens.py`）。LENS 是一个两层 Transformer，读取 MetaSpot 冻结的 GE 基因向量及同侧至多 32 条邻近转录本，遮掩 25% 基因并以细胞侧自身 RNA 为背景预测它们，从而学习局部相对自身细胞侧组成的偏离（输出 32 维 `z`，留 10% 细胞早停，自动选用剩余显存最多的 CUDA GPU）。
+非分片运行时，两部分均存入 `adata1.obsm`：空间基因嵌入 `X_gene_embedding`（`cellscoper/spatial_gene_embedding.py`，拼接 3×、7×、14× 中位最近邻距离三个尺度）与 **LENS**（`X_lens`，`cellscoper/lens.py`）。LENS 是一个两层 Transformer，读取 MetaSpot 冻结的 GE 基因向量及同侧至多 32 条邻近转录本，遮掩 25% 基因并以细胞侧自身 RNA 为背景预测它们，从而学习局部相对自身细胞侧组成的偏离（输出 32 维 `z`，留 10% 细胞早停，自动选用剩余显存最多的 CUDA GPU）。
 
 | 参数 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -92,13 +93,13 @@
 - **定量与定位**：每个结构先取 `q <= evidence_axis_q`（`0.2`）的 MetaSpot。转录本 ≥ 50 的细胞侧再计算结构信号——该结构标志基因在参考基因转录本中的占比，转录本少的细胞向全数据集占比收缩——并按分位数插值映射到检出标志基因的细胞上（无标志基因则为零）。细胞内按结构得分从高到低标注 MetaSpot，直到达到该细胞的份额。
 - **图层与 `subcellular_annotation`**：每个结构有一个布尔图层 `subcellular_label__<structure>`，图层之间可以重叠。`subcellular_annotation` 每个 MetaSpot 只保留一个标签（取最小 `q`，平手优先 ER），否则为 `Nucleus`/`Cytosol`。
 
-### 留出验证 { #structure-axes }
+### 留出验证 { #held-out-validation }
 
-五折留出验证（`evidence_validation_folds`: `5`，`evidence_bootstrap`: `2000`，`evidence_axis_validation_cells`: `3000`，`evidence_min_gene_transcripts`: `50`）评估独立标志基因的富集度，不改动标签。`evidence_max_cells`（`10000`）限制用于设定阈值的细胞数；`evidence_seed`（`0`）。`evidence_min_resolution`（`0.7`）检验核质跨半分类准确率（`resolution.status`：`pass`、`fail`，合格基因少于 30 个时为 `indeterminate`），低于阈值时只报告 `Nucleus`/`Cytosol`（详见 [结果解读中的验证说明](outputs.md#which-labels-have-support)）。
+五折留出验证（`evidence_validation_folds`: `5`，`evidence_bootstrap`: `2000`，`evidence_axis_validation_cells`: `3000`，`evidence_min_gene_transcripts`: `50`）评估独立标志基因的富集度，不改动标签。`evidence_max_cells`（`10000`）限制用于设定阈值的细胞数；`evidence_seed`（`0`）。`evidence_min_resolution`（`0.7`）检验核质跨半分类准确率（`resolution.status`：`pass`、`fail`，转录本足够参与检验的基因或细胞少于 30 个时为 `indeterminate`），低于阈值时只报告 `Nucleus`/`Cytosol`（详见 [结果解读中的验证说明](outputs.md#which-labels-have-support)）。
 
 ### 参考证据库 { #reference }
 
-证据表每行对应一个基因、结构、研究和实验（20 项研究、12,117 个基因）；`annotation.evidence_table_file` 可替换该表（需含 `gene`、`structure`、`study`、`percentile` 列）。
+证据表每行对应一个基因、结构、研究和实验（20 项研究、12,117 个基因）；`annotation.evidence_table_file` 可替换该表（使用制表符分隔，需含 `gene`、`structure`、`study`、`percentile` 列）。
 
 | 结构 | 研究（实验方法） |
 | --- | --- |
@@ -109,7 +110,7 @@
 | Nucleolus | Fazal 2019 (APEX-seq), Engel 2022 (Halo-seq), Knutson 2025 (μMap-seq), Barutcu 2022 (APEX2-seq), Ahola 2026 (Halo-seq) |
 | Nuclear Pore | Fazal 2019 (APEX-seq) |
 
-Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 4 个 `MT-*` 基因时，它们会加入 Mitochondria 标志基因。面板中以 HGNC 旧称或别名命名的基因通过 `src/hgnc_symbol_map.tsv`（`cellscoper/gene_symbols.py`）匹配。可通过 `reference_exclude_genes_file` 排除特定基因。
+Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 4 个 `MT-*` 基因时，它们会加入 Mitochondria 标志基因。面板中以 HGNC 旧称或别名命名的基因通过 `src/hgnc_symbol_map.tsv`（`cellscoper/gene_symbols.py`）匹配。`annotation.reference_exclude_genes_file` 用于从参考中排除特定基因（纯文本，每行一个基因名）。
 
 ## 细胞 × 结构特征表 { #cell-x-structure-table }
 
@@ -120,9 +121,9 @@ Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 
 
 ## `runtime` 与环境变量 { #runtime-parallelism }
 
-- **Runtime**：`n_jobs`、`joblib_backend`（`threading|loky`）、`blas_threads`、`numba_threads`。
+- **Runtime**：`n_jobs`（`12`）、`joblib_backend`（`loky`，可选 `threading`）、`blas_threads`（`1`）、`numba_threads`（`4`）。
 - **环境变量**：`CELLSCOPER_CONFIG`、`CELLSCOPER_N_JOBS`、`CELLSCOPER_JOBLIB_BACKEND`、`CELLSCOPER_CLUSTER_CHUNK`、`CELLSCOPER_FORCE_THREADS`。
 
 ## 变更检测与断点续跑 { #change-impact-and-resume }
 
-流水线对每个阶段和模块的配置键值、输入与数据结构做指纹校验（`cellscoper/config.py`）：从最早发生变化的阶段开始重算，没有变化时接着最后完成的阶段继续。`resume_from` 从指定阶段开始，`--no-resume` 不读任何检查点、全部重算；加 `--dry-run-diff` 可先预览将重跑哪些阶段。每次运行都会写出 `run_manifest.json`。v1.0.0 写出的输出目录无法续跑。
+非分片运行时，流水线对每个阶段和模块的配置键值、输入与数据结构做指纹校验（`cellscoper/config.py`）：从最早发生变化的阶段开始重算，没有变化时接着最后完成的阶段继续。`resume_from` 从指定阶段开始，`--no-resume` 不读任何检查点、全部重算；使用 `--dry-run-diff` 前请阅读[续跑说明](running.md#resume-a-run)。每次运行都会写出 `run_manifest.json`。v1.0.0 写出的输出目录无法续跑。
