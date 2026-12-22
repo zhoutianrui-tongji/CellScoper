@@ -5,12 +5,25 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-22
+
+Labels and tables are the same as in 1.1.0 for the same input and configuration. Resuming a 1.1.0 output directory
+reruns all stages, because checkpoints are tied to the source files.
+
 ### Added
 - Unknown or misspelled options in a configuration file print a warning with the closest known option; they were ignored
   without notice.
+- Documentation: a structure annotation page, definitions of every column in `cell_structure_features.parquet`, example
+  result figures and run times, and installation commands in the README.
+- The package is tested on Python 3.9 as well as 3.11.
 
 ### Changed
 - Comments in `config/params.yaml` are in English.
+- The configuration page lists common settings first. The workflow and whole-section figures are updated.
+
+### Fixed
+- Documentation: a share of 0 for a structure outside `supported_structures` means that the data did not support
+  labelling it.
 
 ## [1.1.0] - 2026-12-16
 
