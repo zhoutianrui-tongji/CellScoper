@@ -329,6 +329,12 @@
   transition: background 0.16s ease, transform 0.16s ease, border-color 0.16s ease;
 }
 
+.md-typeset .routes.examples img {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}
+
 .routes strong {
   display: inline-block;
   color: var(--md-typeset-a-color);

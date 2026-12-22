@@ -41,26 +41,14 @@ title: CellScoper 中文文档
 
 </div>
 
-## 快速命令
+## 看真实数据
 
-=== "1,000 细胞示例"
+<div class="routes examples" markdown="1">
 
-    ```bash
-    cellscoper \
-      --spatial examples/atera/spatial_transcripts.parquet \
-      --cell-boundaries examples/atera/cell_boundaries.parquet \
-      --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
-      --out-dir sample_out
-    ```
+[![12 个细胞中的亚细胞结构](example-cells.png) <br>**从 RNA 到亚细胞结构 →** <br>跟着 1,000 个细胞，从原始坐标走到结构。](tutorial.ipynb)
 
-=== "整张组织切片"
+[![各细胞类型的 ER 份额](example-celltypes.png) <br>**接入单细胞空间分析 →** <br>把结构接回 Scanpy、Squidpy 或 Seurat。](single-cell.ipynb)
 
-    先按[大规模运行指南](running.md)准备 `section.yaml` 和输入表。
+[![整张肿瘤切片的 ER 份额](example-section.png) <br>**从组织到单个分子 →** <br>从 168,236 个细胞放大到单个 RNA 分子。](gallery.ipynb)
 
-    ```bash
-    cellscoper --config section.yaml \
-      --spatial section/spatial_transcripts.parquet \
-      --cell-boundaries section/cell_boundaries.parquet \
-      --nucleus-boundaries section/nucleus_boundaries.parquet \
-      --out-dir section_out --no-show-sample
-    ```
+</div>

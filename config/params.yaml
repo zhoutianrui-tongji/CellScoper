@@ -171,9 +171,9 @@ module5:
   # Annotation reads GE and LENS; MetaDomains use LENS only.
   # Maximum LENS epochs; training stops early on the prediction gain in held-out cells. Needs a GPU (very slow on CPU).
   lens_max_epochs: 200
-  # LENS sampling: train on this many random MetaSpots per epoch, so training time does not grow with the data (for whole
-  # sections); 0 = all MetaSpots in every epoch.
-  # Early stopping then counts MetaSpots seen (stops after 4 million without improvement, at most 100 million).
+  # MetaSpots per LENS training epoch. 0 = automatic: all of them up to 1 million, a random 1 million per epoch in larger
+  # sections, so training time does not grow with the data.
+  # With sampling, early stopping counts MetaSpots seen (stops after 4 million without improvement).
   lens_spots_per_epoch: 0
   # After training, genes are shuffled within up to this many random cells and encoded once more, as the null model of
   # the structure axes and MetaDomain discovery.

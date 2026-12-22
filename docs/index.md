@@ -41,26 +41,14 @@ Discover subcellular domains from RNA positions, annotate known structures with 
 
 </div>
 
-## Quick start
+## See it on real data
 
-=== "1,000-cell example"
+<div class="routes examples" markdown="1">
 
-    ```bash
-    cellscoper \
-      --spatial examples/atera/spatial_transcripts.parquet \
-      --cell-boundaries examples/atera/cell_boundaries.parquet \
-      --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
-      --out-dir sample_out
-    ```
+[![Structures in 12 cells](example-cells.png) <br>**From RNA to structures →** <br>Follow 1,000 cells from raw coordinates to structures.](tutorial.ipynb)
 
-=== "Whole section"
+[![ER share per cell type](example-celltypes.png) <br>**Add to your single-cell analysis →** <br>Bring structures into Scanpy, Squidpy or Seurat.](single-cell.ipynb)
 
-    Prepare `section.yaml` and the input tables as described in [Running at scale](running.md).
+[![ER share across a tumor section](example-section.png) <br>**From tissue to molecules →** <br>Zoom from 168,236 cells to single RNA molecules.](gallery.ipynb)
 
-    ```bash
-    cellscoper --config section.yaml \
-      --spatial section/spatial_transcripts.parquet \
-      --cell-boundaries section/cell_boundaries.parquet \
-      --nucleus-boundaries section/nucleus_boundaries.parquet \
-      --out-dir section_out --no-show-sample
-    ```
+</div>

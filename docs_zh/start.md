@@ -48,7 +48,7 @@ cd CellScoper
     1,000 细胞示例（280 万条转录本）在 NVIDIA RTX 3090（24 GB）上约需 5 分钟；32 细胞的 Notebook 校验用 CPU 约需 1 分钟。
 
 !!! tip "内置示例免下载与 GPU 自检"
-    仓库 `examples/atera/` 已自带 1,000 细胞 Atera 示例数据。若只想用 CPU 验证安装，可打开 [Atera 交互式教程](tutorial.ipynb)，把 `quick` 设为 `True`（32 细胞模式）。运行前可用 `python -c "import torch; print(torch.cuda.is_available())"` 检查 PyTorch 是否已识别 GPU；最低依赖版本见 [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt)，测试环境的版本见 [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt)。
+    仓库 `examples/atera/` 已自带 1,000 细胞 Atera 示例数据。若只想用 CPU 验证安装，可打开 [从 RNA 到亚细胞结构](tutorial.ipynb) 这个 notebook，把 `quick` 设为 `True`（32 细胞模式）。运行前可用 `python -c "import torch; print(torch.cuda.is_available())"` 检查 PyTorch 是否已识别 GPU；最低依赖版本见 [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt)，测试环境的版本见 [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt)。
 
 ## 检查运行结果
 

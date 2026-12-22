@@ -34,6 +34,7 @@ LENS_MIN_VOCAB = 50  # genes with fewer transcripts share one input token and ar
 N_ENCODER_LAYERS = 2
 MAX_LEN, D, Z_DIM, MASK_P, CONTEXT_NN, RANK = 32, 96, 32, 0.25, 14.0, 20
 GPU_TABLE_MAX_BYTES = 4 * 2**30
+AUTO_SPOTS_PER_EPOCH = 1_000_000  # spots_per_epoch = 0 draws this many per epoch when there are more MetaSpots
 PREPARE_BATCHES = 128  # training batches announced to the token source at a time
 NMF_FIT_MAX = 20000  # cell sides; more are projected onto factors fitted on a sample of this many
 # Pseudo-counts of the cell side's low-rank profile added to its own counts in B, so genes the cell side has not shown
@@ -130,7 +131,8 @@ def lens_embedding(
 
     MetaSpots without transcripts get zero rows. ``spots_per_epoch`` > 0 trains each epoch on that many random
     MetaSpots and validates on a fixed subset, so training cost does not grow with the data; early stopping then
-    counts MetaSpots seen (``patience_units`` without improvement, at most ``max_units``).
+    counts MetaSpots seen (``patience_units`` without improvement, at most ``max_units``). 0 trains on every MetaSpot in each
+    epoch, or on ``AUTO_SPOTS_PER_EPOCH`` random ones when there are more than that.
 
     Genes still visible in the input (MetaSpot + context) are removed from B: every copy of a hidden gene is hidden, so
     a visible gene is never the answer; without this, ruling out visible genes earns gain with no spatial information.
@@ -458,6 +460,9 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
     hold = np.random.default_rng(0).permutation(n_cells) < 0.1 * n_cells
     val_spots = np.flatnonzero(hold[spot_cell])
     train_spots = np.flatnonzero(~hold[spot_cell])
+    if not spots_per_epoch and len(spot_cell) > AUTO_SPOTS_PER_EPOCH:
+        spots_per_epoch = AUTO_SPOTS_PER_EPOCH
+        say(f"LENS: {len(spot_cell):,} MetaSpots; each epoch trains on {spots_per_epoch:,} of them, drawn at random")
     if spots_per_epoch:
         val_spots = np.sort(np.random.default_rng(1).choice(
             val_spots, min(len(val_spots), max(100_000, int(spots_per_epoch) // 5)), replace=False))

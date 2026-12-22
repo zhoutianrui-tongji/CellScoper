@@ -33,7 +33,6 @@ log = logging.getLogger("cellscoper")
 
 DEFAULT_MIN_TRANSCRIPTS = 600_000_000
 DEFAULT_SHARD_TRANSCRIPTS = 400_000_000
-LENS_SPOTS_PER_EPOCH = 1_000_000   # 分批运行时 lens_spots_per_epoch 为 0（每轮用全部 MetaSpot）改用此值
 RESOLUTION_CELLS = 20_000          # 分辨率检查抽样的细胞数
 TOKEN_BUILD_SPOTS = 2**19
 WRITE_ROWS = 2**20
@@ -425,14 +424,11 @@ def _lens_tokens(store: TranscriptStore, spots: Mapping[str, Any], m5: Mapping[s
 def _fit_lens(tables: Dict[str, Any], m5: Mapping[str, Any], path: str):
     from .lens import fit_lens
 
-    spots_per_epoch = int(m5.get("lens_spots_per_epoch") or 0)
-    if not spots_per_epoch:
-        spots_per_epoch = LENS_SPOTS_PER_EPOCH
-        log.info("LENS: sharded run trains each epoch on %d MetaSpots drawn from the whole section", spots_per_epoch)
     tokens = DiskTokens(path, tables["dtype"], tables["n_spots"], tables["n_rows"], tables["V"], tables["null_spots"], tables["null_gene"])
     z, diag = fit_lens(
         tokens, spot_cell=tables["spot_key"] // 2, spot_key=tables["spot_key"], n_cells=tables["C"].shape[0] // 2, C=tables["C"],
-        E0=tables["E0"], rng=tables["rng"], max_epochs=int(m5.get("lens_max_epochs", 200)), patience=5, spots_per_epoch=spots_per_epoch,
+        E0=tables["E0"], rng=tables["rng"], max_epochs=int(m5.get("lens_max_epochs", 200)), patience=5,
+        spots_per_epoch=int(m5.get("lens_spots_per_epoch") or 0),
         patience_units=4_000_000, max_units=100_000_000, batch_size=2048, lr=1e-3, seed=tables["seed"], device="auto", log=log.info,
         null_cells=tables["null_cells"], t0=time.time())
     diag.update(gene_names=tables["gene_names"])
