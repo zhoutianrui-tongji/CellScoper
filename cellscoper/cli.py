@@ -17,7 +17,7 @@ from rich.progress import Progress, SpinnerColumn, BarColumn, TextColumn, TimeEl
 from rich.table import Table
 
 from .io import read_table_preview
-from .config import get_default_params_path, load_params_yaml
+from .config import get_default_params_path, load_params_yaml, unknown_keys
 from . import __version__
 from .provenance import (
     atomic_write_json,
@@ -145,6 +145,9 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, no_resume, no_sa
     cfg_path = config or os.environ.get("CELLSCOPER_CONFIG") or None
     default_cfg, default_used_path = _load_params(get_default_params_path())
     user_cfg, user_used_path = _load_params(cfg_path) if cfg_path else ({}, None)
+    for name, similar in unknown_keys(user_cfg, default_cfg):
+        hint = f"; did you mean {similar}?" if similar else ""
+        console.print(f"[yellow]Warning: unknown option {name} has no effect{hint}[/yellow]")
     cfg = _merge_with_defaults(default_cfg, user_cfg)
     if no_show_sample:
         cfg["show_sample"] = False

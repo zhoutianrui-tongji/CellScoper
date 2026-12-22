@@ -3,6 +3,15 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project follows Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+- Unknown or misspelled options in a configuration file print a warning with the closest known option; they were ignored
+  without notice.
+
+### Changed
+- Comments in `config/params.yaml` are in English.
+
 ## [1.1.0] - 2026-12-16
 
 Default labels differ from 1.0.0: annotation now uses the RNA localization evidence table (see Changed).
