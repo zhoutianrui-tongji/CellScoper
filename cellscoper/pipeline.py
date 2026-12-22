@@ -1286,7 +1286,7 @@ def record_annotation_report(adata1: ad.AnnData, report: Mapping[str, Any], out_
     for name, entry in report["structures"].items():
         stats = (entry.get("levels") or {}).get("axis", {})
         log.info(
-            "  %-12s supported=%s held-out marker enrichment=%s "
+            "  %-12s held-out marker check passed=%s enrichment=%s "
             "(95%% CI %s-%s) units=%s markers=%s",
             name,
             entry.get("supported"),
