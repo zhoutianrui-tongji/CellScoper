@@ -38,8 +38,26 @@
     }
   });
 
+  // Point the language menu at the same page in the other language; both sites share their page paths.
+  function linkCurrentPage() {
+    const links = Array.from(document.querySelectorAll(".md-select__link[hreflang]"));
+    links.forEach(function (link) {
+      link.dataset.root = link.dataset.root || link.pathname;
+    });
+    const root = links
+      .map((link) => link.dataset.root)
+      .filter((path) => location.pathname.startsWith(path))
+      .sort((a, b) => b.length - a.length)[0];
+    if (root) {
+      links.forEach(function (link) {
+        link.href = link.dataset.root + location.pathname.slice(root.length);
+      });
+    }
+  }
+
   window.addEventListener("popstate", closeLightbox);
   if (typeof document$ !== "undefined" && document$.subscribe) {
     document$.subscribe(closeLightbox);
+    document$.subscribe(linkCurrentPage);
   }
 })();
