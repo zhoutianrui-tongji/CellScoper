@@ -33,12 +33,10 @@ cellscoper \
 
 保持输入文件和输出目录不变，重新执行原命令即可续跑。分片运行单独记录已完成的步骤。指定起始阶段的 `--resume-from` 和下方的阶段预览只适用于非分片运行。
 
-!!! warning "预览会改写运行记录"
-    `--dry-run-diff` 会预览重跑阶段，同时覆盖 `run_manifest.json` 和 `effective_params.yaml`。如需保留原记录，请先备份这两个文件。正式运行时去掉该参数。
-
 | 任务 | 命令行参数 |
 | --- | --- |
 | 复用上游结果仅重跑注释 | `--resume-from annotate` |
+| 只预览会从哪个阶段重跑，不实际运行 | `--dry-run-diff` |
 | 忽略检查点从头重跑 | `--no-resume` |
 | 不保存中间检查点文件 | `--no-save-intermediate` |
 | 打印内部各步骤实时耗时 | `--internal-progress` |

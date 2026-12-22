@@ -3,6 +3,12 @@
 All notable changes to this project are documented in this file. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/) and the project follows Semantic Versioning.
 
+## [Unreleased]
+
+### Fixed
+- `--dry-run-diff` leaves `run_manifest.json` and `effective_params.yaml` of the last run unchanged and prints the stage
+  the next run would start from.
+
 ## [1.2.0] - 2026-12-22
 
 Labels differ from 1.1.1 in two cases; otherwise they are the same for the same input and configuration.

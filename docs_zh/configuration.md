@@ -126,4 +126,4 @@ runtime:
 
 ## 变更检测与断点续跑 { #change-impact-and-resume }
 
-非分片运行时，流水线对每个阶段和模块的配置键值、输入与数据结构做指纹校验（`cellscoper/config.py`）：从最早发生变化的阶段开始重算，没有变化时接着最后完成的阶段继续。`resume_from` 从指定阶段开始，`--no-resume` 不读任何检查点、全部重算；使用 `--dry-run-diff` 前请阅读[续跑说明](running.md#resume-a-run)。每次运行都会写出 `run_manifest.json`。v1.0.0 写出的输出目录无法续跑。
+非分片运行时，流水线对每个阶段和模块的配置键值、输入与数据结构做指纹校验（`cellscoper/config.py`）：从最早发生变化的阶段开始重算，没有变化时接着最后完成的阶段继续。`resume_from` 从指定阶段开始，`--no-resume` 不读任何检查点、全部重算。`--dry-run-diff` 只显示会从哪个阶段开始，不改动已有记录，见[续跑说明](running.md#resume-a-run)；其他每次运行都会写出 `run_manifest.json`。v1.0.0 写出的输出目录无法续跑。
