@@ -1,43 +1,44 @@
-# CellScoper 默认配置
+# CellScoper default configuration
 # ============================================================
-# 设计要点：
-# 1. 无监督发现亚细胞结构：MetaSpot -> 空间基因嵌入 + LENS -> MetaDomain 发现（不依赖参考基因）
-# 2. 注释（结构轴）是下游一步：每类结构用留出标志基因在本数据上检验，未通过的单独标出
-# 3. 每个细胞的结构量输出到 cell_structure_features.parquet
-# 4. 不使用 overlaps_nucleus 作为模型输入，核内外由细胞核边界推断
-# 5. 适合作为 Xenium / Atera / MERFISH / CosMx 等平台的通用起点
+# Design:
+# 1. Subcellular structures are discovered without supervision: MetaSpot -> spatial gene embedding + LENS -> MetaDomain
+#    (no reference genes).
+# 2. Annotation (structure axes) is a downstream step: each structure is tested on the data with held-out marker genes,
+#    and structures that fail are reported separately.
+# 3. The amount of each structure per cell is written to cell_structure_features.parquet.
+# 4. overlaps_nucleus is not a model input; nuclear membership comes from the nucleus boundaries.
+# 5. The defaults are a common starting point for Xenium, Atera, MERFISH, CosMx and similar platforms.
 #
-# 注意：
-# - YAML 中以 "#" 开头的内容均为注释，不参与程序解析
-# - 如果换数据平台，优先微调 annotation，而不要先动 geometry / MetaSpot / LENS
+# For a new platform, adjust annotation before geometry, MetaSpot or LENS settings.
 
 
 # ============================================================
-# I/O 与运行输出
+# Input / output
 # ============================================================
 
 io:
-  # 默认打开（关闭设 false）：输出"细胞 × 结构"特征表 cell_structure_features.parquet
-  # （cellscoper/cell_features.py: structure_feature_table；需要注释）。每个细胞每一侧、每种结构和每个 MetaDomain 一行：带标签的 MetaSpot / 转录本比例，以及没有深度偏差的成对共定位比值（单细胞噪声大，
-  # 比较细胞群体时用 sum(pair_obs) / sum(pair_exp)）。同一开关还输出 gene_structure_composition.parquet：每个基因每一侧
-  # 的转录本落在各最终标签里的数量和比例。
+  # Write the cell x structure table cell_structure_features.parquet (cellscoper/cell_features.py:
+  # structure_feature_table; needs annotation). One row per cell side, structure and MetaDomain: the share of labelled
+  # MetaSpots and transcripts, and a pairwise co-localisation ratio without depth bias (noisy in single cells; to compare
+  # cell groups use sum(pair_obs) / sum(pair_exp)). The same switch writes gene_structure_composition.parquet: per gene
+  # and cell side, the number and share of transcripts in each final label.
   cell_structure_features: true
-  # 输出为 final_data.parquet（转录本层）和 lzf 压缩的 adata1/adata2.h5ad。
-  # 续跑：从配置、输入或代码指纹第一个变化的阶段开始重跑；null 表示由程序自动判断恢复位置
+  # Outputs are final_data.parquet (transcripts) and lzf-compressed adata1/adata2.h5ad.
+  # Resume from this stage; null = the first stage whose configuration, inputs or code changed.
   resume_from: null
 
-  # 中间结果目录名称
+  # Name of the folder for intermediate results
   intermediate_dirname: intermediate_results
 
-  # 是否保存中间结果
+  # Save intermediate results
   write_intermediate: true
 
-  # 是否保存诊断图
+  # Save diagnostic figures
   write_intermediate_figures: true
 
 
 
-# CLI 启动时是否展示输入样例
+# Show the first input rows when the CLI starts
 show_sample: true
 
 
@@ -58,48 +59,50 @@ execution:
 
 # ============================================================
 # Module 1
-# Transcript-level 几何特征
+# Transcript-level geometry
 # ============================================================
 
 module1:
-  # 核内外位置由细胞核边界推断，不使用输入表中的 overlaps_nucleus；到边界的距离取最近边界顶点。
+  # Nuclear membership comes from the nucleus boundaries, not from overlaps_nucleus in the input; the distance to a
+  # boundary is the distance to its nearest vertex.
 
-  # 是否在分析前去除"外来转录本"（分割不准时混入的相邻细胞转录本）
-  # 做法：先把细胞粗分成若干类型；某基因在本细胞类型中的表达量
-  # 不超过表达最高类型的 foreign_max_relative_expression 时，视为外来并去除
-  # 默认开启：不去除时，混入的转录本会被当成亚细胞结构
-  # 稀疏铺开、互不接触的培养细胞可以关闭
+  # Remove foreign transcripts (transcripts of neighbouring cells assigned to a cell by imperfect segmentation) first.
+  # Cells are grouped into coarse types; a transcript is foreign when its gene's expression in the cell's own type is at
+  # most foreign_max_relative_expression of that in the type expressing it most.
+  # Without this step, foreign transcripts can be mistaken for subcellular structures.
+  # Can be turned off for sparse cultured cells that do not touch.
   remove_foreign_transcripts: true
   foreign_max_relative_expression: 0.2
 
-  # 几何特征 winsorization 下界百分位
+  # Lower percentile for winsorizing the geometric features
   winsor_perc_low: 1
 
-  # 几何特征 winsorization 上界百分位
+  # Upper percentile for winsorizing the geometric features
   winsor_perc_high: 99
 
 
 # ============================================================
 # Module 2
-# 局部表达组成 embedding
+# Local composition embedding
 # ============================================================
 
 module2:
-  # 每个转录本用"最近 bow_knn_k 个同细胞转录本中、最常见的 top_g 个基因"的距离加权词袋描述，
-  # 做 TF-IDF 后用稀疏随机投影降到 svd_n_components 维；模型在 Module 3 里逐细胞使用，不生成全局大表。
+  # Each transcript is described by a distance-weighted bag of genes: the top_g most frequent genes among its bow_knn_k
+  # nearest transcripts in the same cell. TF-IDF and a sparse random projection reduce it to svd_n_components dimensions.
+  # Module 3 applies the model cell by cell; no table for the whole dataset is built.
   top_g: 1024
   bow_knn_k: 12
   svd_n_components: 24
-  # 估计 IDF 时抽样：每个细胞最多这么多个转录本、总共最多这么多行（细胞数 = 两者之比）
+  # Sample for estimating the IDF: at most this many transcripts per cell and rows in total (their ratio = cells used)
   max_rows_per_cell_for_svd: 256
   max_svd_rows: 100000
-  # 并行处理时每个任务包含的细胞数
+  # Cells per parallel task
   parallel_chunk_cells: 8
 
 
 # ============================================================
 # Module 3
-# MetaSpot 分割
+# MetaSpot segmentation
 # ============================================================
 
 module3:
@@ -110,127 +113,140 @@ module3:
   # Upper limit of parallel workers; also bounded by runtime.n_jobs and CPU affinity.
   parallel_n_jobs: 12
 
-  # 有完整 z_location 时，MetaSpot 也按高度划分（三维连通和 Ward 聚类）；每个细胞的 MetaSpot 数仍按 x-y 位点数定。
+  # With complete z_location values, MetaSpots are also split by height (3D connectivity and Ward clustering); the number
+  # of MetaSpots per cell still follows the number of x-y sites.
 
-  # MetaSpot = 细胞一侧（核内或核外分开切，MetaSpot 不跨越核膜）内空间连通的一块，空间约束 Ward 聚类，
-  # 特征为几何 + Module 2 局部基因组成。
+  # A MetaSpot is a connected patch on one side of a cell (nucleus and cytoplasm are split separately, so no MetaSpot
+  # crosses the nuclear boundary), found by spatially constrained Ward clustering on geometry + Module 2 local composition.
 
-  # 核心 MetaSpot 粒度参数：平均约每 target_sites_per_metaspot 个不同的 x-y 位点形成一个 MetaSpot。
-  # 过粗的 MetaSpot 会把细结构与核/质背景混在一起。
+  # Main MetaSpot size setting: about one MetaSpot per target_sites_per_metaspot distinct x-y sites.
+  # MetaSpots that are too coarse mix fine structures with the nuclear or cytoplasmic background.
   target_sites_per_metaspot: 15
 
-  # 每个细胞最少 MetaSpot 数
+  # Minimum number of MetaSpots per cell
   min_metaspots_per_cell: 20
 
-  # 每个细胞最多 MetaSpot 数
+  # Maximum number of MetaSpots per cell
   max_metaspots_per_cell: 1000
 
-  # 空间连通图 kNN
+  # Neighbours per transcript in the spatial connectivity graph
   spatial_connectivity_k: 8
 
-  # 用于估计空间连通半径的距离分位数
+  # Distance quantile used to estimate the connectivity radius
   spatial_radius_quantile: 0.9
 
-  # 连通半径放大系数
+  # Multiplier of the connectivity radius
   spatial_radius_factor: 1.5
 
-  # MetaSpot 标签空间平滑次数
+  # Rounds of spatial smoothing of the MetaSpot labels
   spatial_smoothing_iterations: 1
 
-  # 空间平滑时邻域最小一致比例
+  # Minimum share of agreeing neighbours for smoothing to change a label
   spatial_smoothing_min_fraction: 0.6
 
-  # 太小的空间 component 会被合并
+  # Spatial components smaller than this are merged
   spatial_min_component_size: 5
 
-  # 空间紧致度权重
+  # Weight of spatial compactness
   spatial_compactness: 1.0
 
-  # 用于 MetaSpot 分割的表达/几何特征维数（取方差最大的这么多个）
+  # Number of expression/geometry features used for segmentation (those with the largest variance)
   n_segmentation_features: 24
-  # 候选特征 = 组成特征 + 径向距离 + 绕核夹角 + 局部密度
-  # 细胞一侧少于这么多个转录本时整体作为一个 MetaSpot；也是未设 spatial_min_component_size 时的最小块大小
+  # Candidates: composition features + radial distance + angle around the nucleus + local density
+  # A cell side with fewer transcripts becomes one MetaSpot; also the smallest component size when
+  # spatial_min_component_size is not set
   min_segment_points: 30
 
-  # 不超过该细胞数时顺序处理，否则用进程并行
+  # Up to this many cells are processed sequentially, more in parallel processes
   sequential_cells: 32
 
 
 # ============================================================
 # Module 5
-# MetaSpot 表示（GE、LENS）与 MetaDomain
+# MetaSpot representations (GE, LENS) and MetaDomains
 # ============================================================
 
 module5:
-  # ---- MetaSpot 表示：空间基因嵌入（GE，X_gene_embedding）和 LENS（MetaSpot 掩码转录本模型，X_lens）----
-  # 注释同时读 GE 和 LENS；MetaDomain 只用 LENS。
-  # LENS 最多训练轮数；按留出细胞的预测提升提前停止。需要 GPU（无 GPU 时用 CPU，很慢）。
+  # ---- MetaSpot representations: spatial gene embedding (GE, X_gene_embedding) and LENS (masked-transcript model, X_lens) ----
+  # Annotation reads GE and LENS; MetaDomains use LENS only.
+  # Maximum LENS epochs; training stops early on the prediction gain in held-out cells. Needs a GPU (very slow on CPU).
   lens_max_epochs: 200
-  # LENS 抽样训练：每轮只训练这么多个随机 MetaSpot，训练时间不随数据量增长（全数据用）；0 = 每轮用全部 MetaSpot。
-  # 此时提前停止按"见过的 MetaSpot 数"计（400 万个无提升即停，最多 1 亿个）。
+  # LENS sampling: train on this many random MetaSpots per epoch, so training time does not grow with the data (for whole
+  # sections); 0 = all MetaSpots in every epoch.
+  # Early stopping then counts MetaSpots seen (stops after 4 million without improvement, at most 100 million).
   lens_spots_per_epoch: 0
-  # 训练结束后，再把最多这么多个随机细胞的基因在细胞内打乱并编码一次，作为结构轴和 MetaDomain 发现的空模型。
+  # After training, genes are shuffled within up to this many random cells and encoded once more, as the null model of
+  # the structure axes and MetaDomain discovery.
   lens_null_cells: 10000
-  # LENS 预测被遮转录本时的背景组成 = 本细胞本侧组成（去掉该 MetaSpot，向本细胞低秩轮廓收缩 10 个伪计数），
-  # 所以 LENS 只学“这个位置与本细胞平均的差别”，不学细胞类型组成。转录本只输入核/质标记和相对 MetaSpot 的位置，
-  # 不输入在细胞里的径向位置。
+  # When LENS predicts a masked transcript, the background is the composition of the same cell side (without this MetaSpot,
+  # shrunk towards the cell's low-rank profile by 10 pseudocounts), so LENS learns only how this place differs from the
+  # cell's average, not cell-type composition. Transcripts carry the nucleus flag and their position relative to the
+  # MetaSpot, not their radial position in the cell.
 
-  # 空间基因嵌入：学嵌入的配对半径、取邻居半径，单位与输入坐标相同；有 z_location 时按 3D 距离。
-  # auto：取数据 x-y 平面"最近邻转录本中位距离"的倍数，不依赖坐标单位（µm / 像素均可）。
+  # Spatial gene embedding: pair radius for learning and neighbour radius for averaging, in input coordinate units;
+  # distances are 3D when z_location is present.
+  # auto: multiples of the median x-y nearest-neighbour distance, whatever the coordinate unit (µm or pixels).
   gene_embedding_pair_radius: auto
   gene_embedding_neighbour_radius: auto
-  # 在 3、7、14 倍转录本平均间距三个尺度上各做一次基因嵌入后拼接。
+  # Embeddings are learned at 3, 7 and 14 times the median nearest-neighbour distance and concatenated.
   gene_embedding_dim: 32
-  # 转录本少于此数的基因不学向量；稀有配对向"无关联"收缩的伪计数
+  # Genes with fewer transcripts get no vector; pseudocount that shrinks rare pairs towards no association
   gene_embedding_min_gene_count: 100
   gene_embedding_pseudo_count: 5.0
-  # 学嵌入最多用多少个细胞（全部转录本仍会得到邻居向量）
+  # Maximum number of cells for learning the embedding (all transcripts still get a neighbour vector)
   gene_embedding_max_cells: 20000
 
-  # 随机种子（LENS 训练和 MetaDomain 发现）
+  # Random seed (LENS training and MetaDomain discovery)
   random_seed: 42
 
-  # ---- MetaDomain：从 LENS 无参考发现（cellscoper/metadomain_discovery.py）----
-  # 从 LENS 的 z 找出比基因打乱对照更密集、
-  # 两半细胞都能重复的方向（HDBSCAN）；数量由数据决定，不属于任何 MetaDomain 的 MetaSpot 为背景（meta-domain = -1）。
-  # 核内、胞质一起聚类（门槛按侧和深度分档）：分开聚类会在 2D 核轮廓两侧造出"镜像"结构域。每个 MetaDomain
-  # 报告核内比例和核边界检查（adata1.uns["metadomain_discovery"]）。需要 lens_null_cells > 0。
-  # 基因打乱的输入上找不到 MetaDomain。
-  # 发现时允许的假阳性比例（与结构轴 evidence_axis_q 相同的含义）。
+  # ---- MetaDomains: found from LENS without a reference (cellscoper/metadomain_discovery.py) ----
+  # Directions of the LENS z that are denser than in the gene-shuffled control and recur in both halves of the cells
+  # (HDBSCAN). The data set their number; MetaSpots in no MetaDomain are background (meta-domain = -1).
+  # Nucleus and cytoplasm are clustered together (thresholds per side and depth bin): clustering them separately creates
+  # mirrored domains on both sides of the 2D nuclear outline. Each MetaDomain reports its nuclear share and a
+  # nuclear-boundary check (adata1.uns["metadomain_discovery"]). Needs lens_null_cells > 0.
+  # Gene-shuffled input yields no MetaDomains.
+  # Accepted false share in discovery (same meaning as evidence_axis_q for the structure axes).
   metadomain_q: 0.2
 
 # ============================================================
 # Annotation
-# 证据注释（细胞内置换零分布 + 留出标志基因检验）
+# Evidence annotation (within-cell permutation null + held-out marker genes)
 # ============================================================
 
 annotation:
-  # 开启亚细胞注释（false = 跳过注释）。输出列：
-  #   subcellular_annotation           最终标签：每个 MetaSpot 一个结构，其余为 Nucleus / Cytosol
-  #   subcellular_label__<结构>        每个结构单独一层标签（可重叠，例如 ER 与线粒体）
-  #   subcellular_annotation_support   segmentation（核/质，来自核分割）、validated（通过按研究门控的结构）
-  # 每个 MetaSpot 对每种结构有一个连续分数：RNA 定位证据表的基因给出方向（GE 和 LENS 解码器里），分数在同一细胞侧
-  # 相邻 MetaSpot 上平均；误标估计 q 来自细胞内打乱基因的空模型。结构须按研究过 LENS 门槛（留出证据基因 vs 表达匹配
-  # 随机基因集，至少 2 个研究通过）才打标签；每个细胞标多少由细胞层面信号定（证据表覆盖基因中该结构基因的占比，
-  # 经验贝叶斯收缩），标在哪里按结构分数。见 cellscoper/evidence_table.py。
+  # Subcellular annotation (false = skip). Output columns:
+  #   subcellular_annotation           final label: one structure per MetaSpot, otherwise Nucleus / Cytosol
+  #   subcellular_label__<structure>   one label layer per structure (layers may overlap, e.g. ER and mitochondria)
+  #   subcellular_annotation_support   segmentation (nucleus/cytoplasm, from the boundaries) or validated (structures that
+  #                                    pass the per-study gate)
+  # Each MetaSpot has a continuous score per structure: the genes of the RNA localization evidence table give the direction
+  # (in GE and in the LENS decoder), and scores are averaged over neighbouring MetaSpots on the same cell side. The
+  # false-label estimate q comes from the null model with genes shuffled within cells. A structure is labelled only when it
+  # passes the LENS gate per study (held-out evidence genes vs expression-matched random gene sets; at least 2 studies).
+  # A cell-level signal sets how much of each cell is labelled (the structure's share among transcripts of evidence-table
+  # genes, with empirical Bayes shrinkage); the structure score sets where. See cellscoper/evidence_table.py.
   enable: true
 
-  # 误标估计 q 不超过该值的 MetaSpot 构成标签层的初值和留出检验的标签区域。
+  # MetaSpots with a false-label estimate q up to this value form the initial label layers and the regions tested with
+  # held-out genes.
   evidence_axis_q: 0.2
-  # 分数在同一细胞侧的相邻 MetaSpot 上平均，平均范围约这么多个转录本（按转录本数定，换平台不用改）。
+  # Scores are averaged over neighbouring MetaSpots on the same cell side covering about this many transcripts (set in
+  # transcripts, so it carries over between platforms).
   evidence_axis_smooth_transcripts: 50
-  # RNA 定位证据表（列：gene、structure、study、percentile）；不填 = 包内附带的 20 项研究整合表。
+  # RNA localization evidence table (columns: gene, structure, study, percentile); empty = the bundled 20-study table.
   evidence_table_file:
-  # 留出基因检验：折数、自助抽样次数、用多少个细胞（每折都要重算表示，只影响报告）。
+  # Held-out gene test: folds, bootstrap samples and cells used (each fold recomputes the representation; affects only
+  # the report).
   evidence_validation_folds: 5
   evidence_bootstrap: 2000
   evidence_axis_validation_cells: 3000
-  # 打乱基因的空模型只在随机抽取的这么多细胞上算门槛；分数和标签仍覆盖全部细胞。
+  # The gene-shuffled null model sets thresholds on this many random cells; scores and labels still cover all cells.
   evidence_max_cells: 10000
-  # 基因在该区室内至少有这么多转录本才参与留出检验。
+  # Genes need at least this many transcripts in the compartment to enter the held-out test.
   evidence_min_gene_transcripts: 50
-  # 数据门槛：跨半边单细胞核/质识别准确率低于该值（50% 为随机）时，判定数据不具备亚细胞分辨率，
-  # 只输出 Nucleus/Cytosol。
+  # Data gate: below this cross-half accuracy of telling nucleus from cytoplasm within single cells (0.5 = chance), the
+  # data are considered not to resolve subcellular structures and only Nucleus/Cytosol are written.
   evidence_min_resolution: 0.7
   evidence_seed: 0
 
@@ -240,16 +256,16 @@ annotation:
 # ============================================================
 
 runtime:
-  # CellScoper 内部并行任务数量
+  # Number of parallel jobs in CellScoper
   n_jobs: 12
 
-  # 大规模 Module 3 使用进程绕过 Python GIL；小数据仍自动使用线程
+  # Large Module 3 runs use processes to bypass the Python GIL; small data still use threads automatically
   joblib_backend: loky
 
-  # 每个 worker 内 BLAS 保持单线程，避免嵌套线程池
+  # One BLAS thread per worker, to avoid nested thread pools
   blas_threads: 1
 
-  # Numba 内层线程；会按 OpenBLAS 64 线程元数据上限安全截断
+  # Inner Numba threads; capped to stay within the 64-thread limit of the OpenBLAS thread table
   numba_threads: 4
 
-  # 另用 threadpoolctl 对已加载的线程池施加 blas_threads 限制
+  # threadpoolctl also applies the blas_threads limit to thread pools that are already loaded
