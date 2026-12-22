@@ -20,7 +20,7 @@ Of 23,713,544 MetaSpots, 6,813,080 (28.7%) were assigned to a domain. The remain
 
 A cell can contain several domains. All three carried the nuclear-boundary flag in this run. Their RNA profiles track the nuclear–cytoplasmic contrast across the segmented boundary, so the count alone does not establish three distinct organelles.
 
-The archived v1.0.0 run supported five reference labels across the section: nucleolus, nuclear lamina, nuclear speckle, endoplasmic reticulum (ER) and outer mitochondrial membrane (OMM). Nucleus and Cytosol are segmentation labels. See [how to read the results](outputs.md).
+The run supported five reference structures across the section: nucleolus, nuclear lamina, nuclear speckle, endoplasmic reticulum (ER) and mitochondria. Nucleus and Cytosol are segmentation labels. See [how to read the results](outputs.md).
 
 ## How the field was chosen
 
@@ -30,7 +30,7 @@ The field illustrates local organization. All totals above use the entire analyz
 
 ## Replot the whole section
 
-This figure uses archived whole-section results from the [10x Genomics Atera FFPE human breast cancer preview dataset](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The run retained annotated cells and gene transcripts with QV ≥ 20, used x, y and z transcript coordinates and projected the field onto x and y for display. The archived run used a resolution threshold of 0.3. Version 1.1.0 uses the evidence table and a default threshold of 0.7, so labels may differ.
+This figure uses archived whole-section results from the [10x Genomics Atera FFPE human breast cancer preview dataset](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The run retained annotated cells and gene transcripts with QV ≥ 20, used x, y and z transcript coordinates and projected the field onto x and y for display. Labels come from the RNA localization evidence table. The run predates the 1.1.0 release and used a resolution threshold of 0.3 (1.1.0 default: 0.7), so labels from a new run may differ slightly.
 
 After [running the whole section](running.md), run the [plotting script](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/whole_section.py) from the repository root with matching cell polygons. The script requires non-sharded output.
 

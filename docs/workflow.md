@@ -4,7 +4,7 @@ A **MetaSpot** is a connected patch within one cell. A **MetaDomain** groups Met
 
 ![CellScoper overview](cellscoper_overview.png)
 
-MetaSpot construction from transcripts and masks (a), label-free GE and LENS representations (b), reference-based annotation and cluster-based MetaDomains (c), and downstream analyses across cell × structure tables (d).
+**Step 1** groups transcripts into connected MetaSpots. **Step 2** learns GE and LENS representations without labels. **Step 3** annotates known structures from the reference and discovers MetaDomains without it.
 
 ## Pipeline
 

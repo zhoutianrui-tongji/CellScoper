@@ -4,7 +4,7 @@
 
 ![CellScoper 整体流程示意图](cellscoper_overview.png)
 
-从原始转录本坐标和分割掩膜构建 MetaSpots（a），学习无监督 GE 与 LENS 表征（b），完成基于证据表的参考注释与无监督 MetaDomains 发现（c），并汇总生成细胞 × 结构下游分析表（d）。
+**Step 1** 把邻近转录本聚成空间连通的 MetaSpot；**Step 2** 无监督学习 GE 与 LENS 表征；**Step 3** 借助参考证据注释已知结构，并在不使用参考的情况下发现 MetaDomain。
 
 ## 流水线步骤
 

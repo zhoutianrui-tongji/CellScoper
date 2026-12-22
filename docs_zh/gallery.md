@@ -20,7 +20,7 @@ CellScoper 在单张 Atera FFPE 人乳腺癌组织切片上解析了 **168,236 �
 
 同一个细胞可同时包含多个 MetaDomain。该切片中三个 MetaDomain 均带有跨核边界标记，它们的 RNA 谱沿着分割核边界追踪核质差异，因此仅凭数量并不能直接等同于三个独立细胞器。
 
-v1.0.0 的注释结果在该切片中支持五类参考结构注释：核仁（nucleolus）、核纤层（nuclear lamina）、核散斑（nuclear speckle）、内质网（ER）和线粒体外膜（OMM）；未命中区域标记为分割标签 `Nucleus` 与 `Cytosol`。详见 [结果解读指南](outputs.md)。
+该切片支持五类参考结构注释：核仁（nucleolus）、核纤层（nuclear lamina）、核散斑（nuclear speckle）、内质网（ER）和线粒体（mitochondria）；未命中区域标记为分割标签 `Nucleus` 与 `Cytosol`。详见 [结果解读指南](outputs.md)。
 
 ## 视野选择方法 { #how-the-field-was-chosen }
 
@@ -30,7 +30,7 @@ v1.0.0 的注释结果在该切片中支持五类参考结构注释：核仁（n
 
 ## 复现全切片绘图 { #replot-the-whole-section }
 
-该展示图基于 [10x Genomics Atera FFPE 人乳腺癌预览数据集](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer)（按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 协议使用）的归档结果。运行保留带注释细胞与 QV ≥ 20 的基因转录本，使用三维（x, y, z）坐标并在二维平面投影展示；当时的分辨率阈值为 0.3。v1.1.0 改用证据表，默认阈值为 0.7，重新运行得到的标签可能不同。
+该展示图基于 [10x Genomics Atera FFPE 人乳腺癌预览数据集](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer)（按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 协议使用）的归档结果。运行保留带注释细胞与 QV ≥ 20 的基因转录本，使用三维（x, y, z）坐标并在二维平面投影展示；结构标签来自 RNA 定位证据表。该次运行早于 1.1.0 发布，分辨率阈值为 0.3（1.1.0 默认 0.7），重新运行得到的标签可能略有差异。
 
 按 [大规模运行指南](running.md) 跑完完整切片后，可在仓库根目录执行 [绘图脚本](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/whole_section.py) 绘制本次运行结果。脚本需要非分片输出和匹配的细胞边界。
 

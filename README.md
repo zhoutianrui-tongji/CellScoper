@@ -15,9 +15,9 @@ The pipeline takes transcript coordinates, cell boundaries and nuclear boundarie
 
 ## Workflow
 
-![CellScoper workflow from individual transcripts to per-cell structure measurements](docs/cellscoper_overview.png)
+![CellScoper workflow from individual transcripts to structure labels and MetaDomains](docs/cellscoper_overview.png)
 
-*CellScoper constructs spatially connected MetaSpots (a), learns label-free GE and LENS representations (b), annotates structures and discovers MetaDomains (c), and summarizes cell × structure composition and shifts across cell cycle or hypoxia (d).*
+*CellScoper groups nearby transcripts into connected MetaSpots (Step 1), learns GE and LENS representations without labels (Step 2), then annotates known structures and discovers MetaDomains (Step 3).*
 
 ## Documentation
 
