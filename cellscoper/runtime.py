@@ -96,9 +96,9 @@ _numba_threads_default = str(
 )
 _THREAD_ENV_DEFAULTS = {
     # These must be assigned before importing numpy/scipy.  ``setdefault``
-    # previously preserved a user's inherited OPENBLAS_NUM_THREADS value even
-    # when runtime.blas_threads requested a smaller safe limit; OpenBLAS then
-    # initialized with an oversized thread table and could segfault later.
+    # would keep an inherited OPENBLAS_NUM_THREADS value even when
+    # runtime.blas_threads requests a smaller safe limit; OpenBLAS then
+    # initializes an oversized thread table and can segfault later.
     "OPENBLAS_NUM_THREADS": _threads_default,
     "OMP_NUM_THREADS": _threads_default,
     "MKL_NUM_THREADS": _threads_default,

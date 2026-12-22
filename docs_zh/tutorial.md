@@ -26,7 +26,7 @@ rna.head()
 
 ## 第 2 步：运行 CellScoper
 
-[安装完成](start.md)后，在仓库根目录执行以下命令：
+[安装完成](start.md)后，在仓库根目录执行以下命令，使用 24 GB 显存的 GPU 约需 5 分钟：
 
 ```bash
 cellscoper \

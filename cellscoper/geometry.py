@@ -192,8 +192,8 @@ def build_point_geometry_v2(
         return flags
 
     df = transcripts_df[transcripts_df['cell_id'].isin(sampled_cells)]
-    # Vectorised over all cells, nuclear polygons in parallel workers (Xenium
-    # COAD, 272M transcripts in 352k cells: the per-cell loop took 36-60 min).
+    # Vectorised over all cells, nuclear polygons in parallel workers:
+    # a per-cell loop is too slow for hundreds of thousands of cells.
     df['d_cell'] = _nearest_vertex_distance(df, cell_boundaries_df)
     df['d_nuc'] = _nearest_vertex_distance(df, nucleus_boundaries_df)
     df['in_nucleus'] = _parallel_nucleus_flags(df)
