@@ -3,7 +3,7 @@
 CellScoper 需要三张核心输入表（支持 CSV 或 Parquet，自动识别格式），必需列名固定如下。
 
 !!! tip "10x Xenium 原生兼容"
-    10x Xenium 导出的 `transcripts.parquet`、`cell_boundaries.parquet` 和 `nucleus_boundaries.parquet` 列名已原生兼容，运行前请先[过滤转录本](#filter-transcripts)；CosMx 或自定义分割结果按下方格式重命名对应列即可。
+    10x Xenium 导出的 `transcripts.parquet`、`cell_boundaries.parquet` 和 `nucleus_boundaries.parquet` 列名已原生兼容，运行前请先[过滤转录本](#filter-transcripts)，并了解[一个细胞有多个核时如何处理](#nucleus-boundaries)；CosMx 或自定义分割结果按下方格式重命名对应列即可。
 
 !!! tip "已经有 Scanpy 或 Seurat 对象？"
     [对同一批细胞运行 CellScoper，再把结构结果接回来](single-cell.ipynb)。
@@ -66,11 +66,24 @@ C002,240.0,140.0
 C002,200.0,140.0
 ```
 
-## 细胞核边界表（`--nucleus-boundaries`）
+## 细胞核边界表（`--nucleus-boundaries`） { #nucleus-boundaries }
 
 - **必需列**：`cell_id`、`vertex_x`、`vertex_y`
 - **说明**：格式与细胞边界表完全一致，同一 `cell_id` 的顶点定义该细胞的细胞核多边形。
 - **每个细胞一个核**：每个 `cell_id` 只提供一个多边形。同一 `cell_id` 下多个核的顶点会合并成一个凸轮廓，核之间的细胞质也会算作核内。
+
+??? note "Xenium 中有多个核的细胞"
+    Xenium 软件 2.0 及以后的版本可能为一个细胞给出多个核：它们的 `cell_id` 相同，`label_id` 不同。文件可以直接运行，这类细胞的几个核会按上述方式合并。如果样本中多核细胞较多，或者要比较核内与核外，请先去掉这些细胞：
+
+    ```python
+    import pandas as pd
+
+    nuclei = pd.read_parquet("nucleus_boundaries.parquet")
+    one_nucleus = nuclei.groupby("cell_id")["label_id"].transform("nunique") == 1
+    nuclei[one_nucleus].to_parquet("nucleus_boundaries_filtered.parquet", index=False)
+    ```
+
+    把新文件传给 `--nucleus-boundaries`。没有细胞核多边形的细胞不会进入运行。
 
 ```csv
 cell_id,vertex_x,vertex_y

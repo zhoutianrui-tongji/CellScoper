@@ -32,6 +32,8 @@ Open `evidence_annotation_report.json`. Check `resolution.determinable` and `res
 !!! note "Interpreting annotation labels"
     `subcellular_annotation` keeps one label per MetaSpot; each structure also writes a boolean layer `subcellular_label__<structure>`, and layers may overlap (see the [label rule](annotation.md#label-rule)). The fallback labels `Nucleus` and `Cytosol` describe segmentation — a structure label indicates RNA enrichment, not a measured organelle boundary.
 
+    `subcellular_annotation_support` is `validated` for every structure label. It means that the structure passed the per-study gate in panel (c). The held-out check in panel (a) is separate and does not remove labels. If the interval of a labelled structure in (a) reaches 1 or below, treat its label as tentative.
+
 ## How much RNA carries a label?
 
 In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. To compare the amount of a structure, use `layer_transcript_share`, which counts the structure's own layer. Compare cells at matched RNA depth.

@@ -3,7 +3,7 @@
 CellScoper expects three primary tabular inputs (CSV or Parquet, auto-detected), with fixed required columns as below.
 
 !!! tip "10x Xenium compatibility"
-    10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. [Filter the transcript table](#filter-transcripts) before the run. For CosMx or custom segmentations, rename the columns to match the schema below.
+    10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. [Filter the transcript table](#filter-transcripts) before the run, and see [how several nuclei in one cell are handled](#nucleus-boundaries). For CosMx or custom segmentations, rename the columns to match the schema below.
 
 !!! tip "Already have a Scanpy or Seurat object?"
     [Run CellScoper on the same cells and bring the structures back](single-cell.ipynb).
@@ -66,11 +66,24 @@ C002,240.0,140.0
 C002,200.0,140.0
 ```
 
-## Nucleus boundaries (`--nucleus-boundaries`)
+## Nucleus boundaries (`--nucleus-boundaries`) { #nucleus-boundaries }
 
 - **Required columns**: `cell_id`, `vertex_x`, `vertex_y`
 - **Meaning**: identical schema to cell boundaries; vertices sharing a `cell_id` define the nuclear polygon of that cell.
 - **One nucleus per cell**: supply one polygon for each `cell_id`. Vertices from several nuclei under one `cell_id` are joined into a single convex outline, and cytoplasm between the nuclei is counted as nuclear.
+
+??? note "Xenium cells with several nuclei"
+    Xenium software 2.0 and later can report several nuclei for one cell. They share a `cell_id` and differ in `label_id`. The file runs as it is, with the nuclei of such a cell joined as described above. If many of your cells are multinucleate or you compare nucleus with cytoplasm, leave these cells out:
+
+    ```python
+    import pandas as pd
+
+    nuclei = pd.read_parquet("nucleus_boundaries.parquet")
+    one_nucleus = nuclei.groupby("cell_id")["label_id"].transform("nunique") == 1
+    nuclei[one_nucleus].to_parquet("nucleus_boundaries_filtered.parquet", index=False)
+    ```
+
+    Pass the new file to `--nucleus-boundaries`. Cells without a nucleus polygon are removed from the run.
 
 ```csv
 cell_id,vertex_x,vertex_y
