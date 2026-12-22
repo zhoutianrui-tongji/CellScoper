@@ -7,10 +7,6 @@ described by the mean embedding of its neighbours (itself excluded), centred
 within its cell, and each MetaSpot by the mean over its transcripts.
 
 Coordinates are 3D when the table has ``z_location``, otherwise 2D.
-
-On Atera BRCA (5,000 cells) MetaDomains built on this representation separate
-held-out ER, signal-peptide and nuclear-speckle transcripts better than the
-DGI/legacy MetaDomains, which perform close to a geometry-only baseline.
 """
 from __future__ import annotations
 
@@ -29,10 +25,8 @@ GENE_EMBEDDING_REP = "X_gene_embedding"
 class TooFewGenesError(ValueError):
     """Fewer than two genes reach min_gene_count, so no embedding can be fitted."""
 # Default radii as multiples of the median x-y nearest-neighbour distance, so they
-# follow the data's coordinate unit and density. On Atera BRCA (µm, median
-# nearest-neighbour 0.07 µm) they give ~0.7 and ~1.0 µm. Against 15x/23x (~1.0/1.6 µm)
-# they raised held-out MetaDomain AUROC on 1k and, independently, 5k cells
-# (5k, 3D: ER 0.554 -> 0.569, Speckle 0.534 -> 0.547).
+# follow the data's coordinate unit and density: a median distance of 0.07 µm gives
+# ~0.7 and ~1.0 µm.
 PAIR_RADIUS_NN = 10.0
 NEIGHBOUR_RADIUS_NN = 14.0
 # The embedding concatenates scales at MULTISCALE_NN (multiples of the nearest-neighbour distance); the
@@ -249,9 +243,8 @@ def metaspot_gene_embedding(
     if "z_location" in point_df.columns and point_df["z_location"].notna().all():
         axes.append("z_location")
     xy = point_df[axes].to_numpy(np.float64)
-    # The length scale comes from the x-y density in 2D and 3D alike: on Atera BRCA the
-    # same physical radius worked best with z, a larger 3D radius matching the 2D
-    # neighbour count was worse.
+    # The length scale comes from the x-y density in 2D and 3D alike, so the
+    # physical radius is the same with and without z.
     nearest = median_nearest_neighbour_distance(cells, xy[:, :2], seed=seed)
     multiples = [(m, m * NEIGHBOUR_RADIUS_NN / PAIR_RADIUS_NN) for m in MULTISCALE_NN]
     compartments = point_df["in_nucleus"].to_numpy(bool) if "in_nucleus" in point_df.columns else None
@@ -270,8 +263,8 @@ def metaspot_gene_embedding(
             min_gene_count=min_gene_count, pseudo_count=pseudo_count, max_cells=max_cells, seed=seed, n_jobs=n_jobs,
         )
         # MetaSpot sums are formed inside each cell's task (a MetaSpot lies in one cell), so
-        # the transcripts x dim vector table is never built: on Xenium COAD (272M
-        # transcripts) it was ~70 GB and its single-threaded aggregation took >20 min.
+        # the transcripts x dim vector table, which would take
+        # tens of GB for hundreds of millions of transcripts, is never built.
         block = _metaspot_vectors(cells, gene_codes, xy, part, codes, kept, embedding, len(genes),
                                   len(metaspot_names), nr, n_jobs)
         if len(multiples) > 1:  # equal weight per scale

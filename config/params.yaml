@@ -107,13 +107,13 @@ module3:
   # garbage-collection overhead on hundreds of thousands of cells.
   parallel_chunk_cells: 256
 
-  # Validated on the 1W workload; still bounded by runtime.n_jobs and affinity.
+  # Upper limit of parallel workers; also bounded by runtime.n_jobs and CPU affinity.
   parallel_n_jobs: 12
 
   # 有完整 z_location 时，MetaSpot 也按高度划分（三维连通和 Ward 聚类）；每个细胞的 MetaSpot 数仍按 x-y 位点数定。
 
   # MetaSpot = 细胞一侧（核内或核外分开切，MetaSpot 不跨越核膜）内空间连通的一块，空间约束 Ward 聚类，
-  # 特征为几何 + Module 2 局部基因组成（2k-cell Xenium 审计：分侧切分让核质准确率 0.896 -> 0.951）。
+  # 特征为几何 + Module 2 局部基因组成。
 
   # 核心 MetaSpot 粒度参数：平均约每 target_sites_per_metaspot 个不同的 x-y 位点形成一个 MetaSpot。
   # 过粗的 MetaSpot 会把细结构与核/质背景混在一起。
@@ -164,10 +164,10 @@ module3:
 module5:
   # ---- MetaSpot 表示：空间基因嵌入（GE，X_gene_embedding）和 LENS（MetaSpot 掩码转录本模型，X_lens）----
   # 注释同时读 GE 和 LENS；MetaDomain 只用 LENS。
-  # LENS 最多训练轮数；按留出细胞的预测提升提前停止（5k 约 70–80 轮停止）。需要 GPU（无 GPU 时用 CPU，很慢）。
+  # LENS 最多训练轮数；按留出细胞的预测提升提前停止。需要 GPU（无 GPU 时用 CPU，很慢）。
   lens_max_epochs: 200
   # LENS 抽样训练：每轮只训练这么多个随机 MetaSpot，训练时间不随数据量增长（全数据用）；0 = 每轮用全部 MetaSpot。
-  # 提前停止改按"见过的 MetaSpot 数"计（400 万个无提升即停，最多 1 亿个）。
+  # 此时提前停止按"见过的 MetaSpot 数"计（400 万个无提升即停，最多 1 亿个）。
   lens_spots_per_epoch: 0
   # 训练结束后，再把最多这么多个随机细胞的基因在细胞内打乱并编码一次，作为结构轴和 MetaDomain 发现的空模型。
   lens_null_cells: 10000

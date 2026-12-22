@@ -348,7 +348,7 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
 
     say = log or (lambda *_: None)
     dev = _resolve_device(torch, device)
-    # bf16 encoder: ~1.5x faster, same held-out gain. Cards before compute capability 8.0 (Ampere) only emulate bf16.
+    # bf16 encoder: faster at the same accuracy. Cards before compute capability 8.0 (Ampere) only emulate bf16.
     amp = dev.type == "cuda" and torch.cuda.get_device_capability(dev)[0] >= 8
     torch.manual_seed(seed)
     if dev.type == "cuda":

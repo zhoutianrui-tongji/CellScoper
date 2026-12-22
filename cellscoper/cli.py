@@ -134,7 +134,7 @@ def _with_output_directory_lock(func):
 @click.option("--dry-run-diff", is_flag=True, help="Only show which stage would rerun based on config changes; do not execute.")
 
 # Module parameters are read from the unified YAML config (no per-module CLI overrides)
-# matmul precision is auto-detected on GPU; option removed for simplicity
+# matmul precision is auto-detected on GPU
 @_with_output_directory_lock
 def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, no_resume, no_save_intermediate, no_show_sample, config, internal_progress, resume_from, dry_run_diff):
     """CellScoper CLI: run pipeline and write outputs."""

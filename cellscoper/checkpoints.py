@@ -642,8 +642,8 @@ def _sanitize_obs_for_h5ad(adata: ad.AnnData) -> ad.AnnData:
     for col in adata.obs.columns:
         series = adata.obs[col]
         # AnnData/HDF5 natively supports categorical and nullable string
-        # columns. Expanding them to Python objects used to perform one Python
-        # call per value and destroyed compact category codes on large runs.
+        # columns. Expanding them to Python objects would cost one Python
+        # call per value and lose the compact category codes.
         if isinstance(series.dtype, pd.CategoricalDtype):
             continue
         if pd.api.types.is_string_dtype(series.dtype) and series.dtype != object:

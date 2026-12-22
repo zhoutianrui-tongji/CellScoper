@@ -69,8 +69,8 @@ def preprocess(
 ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """Keep the cells present in all three input tables. Nucleus membership is recomputed from the polygons, so the
     input ``overlaps_nucleus`` has no influence on the sample."""
-    # Per-row work runs on integer cell codes: sets and string groupbys over the
-    # ~3e8 rows of a Xenium 5K slide took minutes.
+    # Per-row work runs on integer cell codes: sets and string groupbys are
+    # slow over hundreds of millions of rows.
     row_cell, cell_values = pd.factorize(spatial_df["cell_id"])
     common_cells = (
         set(cell_values)
@@ -89,7 +89,7 @@ def preprocess(
 def _save_lens_training(lens_uns, out_dir: str) -> None:
     """写出 LENS 训练曲线：module5_lens_training.csv（每 epoch 一行）和同名 PNG。
 
-    输入为 adata1.uns["lens"]；没有 LENS 或旧版缺 train_nll 时跳过。只写文件，不影响任何结果。
+    输入为 adata1.uns["lens"]；没有 LENS 或缺少 train_nll_history 时跳过。只写文件，不影响任何结果。
     """
     if not lens_uns or "train_nll_history" not in lens_uns:
         return

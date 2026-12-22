@@ -555,8 +555,8 @@ def per_cell_clustering(
                 max_metaspots_per_cell=max_metaspots_per_cell,
             )
         if "z_location" in g.columns and np.isfinite(g["z_location"].to_numpy()).all():
-            # MetaSpots split by height too: in x-y only they spanned ~2.7 of a ~3.7 um
-            # cell depth (Atera BRCA), mixing small structures with RNA above/below.
+            # MetaSpots split by height too: split in x-y only, they span most of the
+            # cell depth and mix small structures with RNA above/below.
             coordinates = g[["x_location", "y_location", "z_location"]].to_numpy(np.float32, copy=False)
         return _enforce_spatially_connected_labels(
             coordinates,
@@ -768,7 +768,7 @@ def per_cell_clustering(
         chunk_size,
     )
     # Keep one executor for all chunks.  Recreating it for every small chunk
-    # dominated scheduling time on large COAD runs.
+    # would dominate scheduling time on large runs.
     from contextlib import nullcontext
 
     thread_limit = nullcontext()
@@ -862,7 +862,7 @@ def _metaspot_segmentation_audit(
     x = point_df["x_location"].to_numpy()
     y = point_df["y_location"].to_numpy()
     # 全部用整数编号（按首次出现顺序，与 groupby(sort=False) 一致）计数：字符串键与 drop_duplicates 复制整表在
-    # 几亿行时是主要耗时。缺失的 cell/MetaSpot 编号为 -1，与原先一样作为一组。
+    # 几亿行时是主要耗时。缺失的 cell/MetaSpot 编号为 -1，作为一组。
     cell_codes, cell_labels = pd.factorize(point_df["cell_id"])
     spot_codes = pd.factorize(point_df[METASPOT_COL])[0]
     width = np.int64(spot_codes.max() + 2) if len(spot_codes) else np.int64(1)
@@ -1039,9 +1039,8 @@ def build_adata1(point_df: pd.DataFrame, show_internal_progress: bool = False) -
     adata1 = ad.AnnData(X=X, obs=pd.DataFrame(index=row_cats), var=pd.DataFrame(index=gene_uni))
 
     n_groups = len(row_cats)
-    # Do not materialize a five-column, row-sorted transcript array.  The
-    # COAD run contains hundreds of millions of rows, so that copy alone was
-    # several GiB before any per-MetaSpot statistics were calculated.
+    # Do not materialize a five-column, row-sorted transcript array: with
+    # hundreds of millions of rows that copy alone takes several GiB.
     codes = row_codes.astype(
         np.int32 if n_groups <= np.iinfo(np.int32).max else np.int64,
         copy=False,
@@ -1052,9 +1051,8 @@ def build_adata1(point_df: pd.DataFrame, show_internal_progress: bool = False) -
 
     r_values = point_df['r_signed'].to_numpy(dtype=np.float32, copy=False)
     r_mean, r_std = _grouped_nanmean_std(codes, r_values, n_groups)
-    # Pandas executes grouped quantiles in native code.  This preserves the
-    # exact NumPy interpolation rule used previously while avoiding one Python
-    # percentile call per MetaSpot.
+    # Pandas executes grouped quantiles in native code.  This follows
+    # NumPy's interpolation rule and avoids one Python percentile call per MetaSpot.
     quantiles = (
         pd.Series(r_values, copy=False)
         .groupby(codes, sort=True, observed=True)

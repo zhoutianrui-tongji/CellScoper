@@ -70,7 +70,7 @@ def label_shares(points: pd.DataFrame, label_col: str, features: Sequence[str], 
     Sides without the label get 0. ``side_of[feature]`` restricts a feature to one side (None or missing: both).
     ``labels``: per-row label values used instead of ``points[label_col]``. A MetaSpot counts with the label of its first row."""
     # 全程用整数编号计数（几亿行时 str 转换和字符串分组是主要耗时）；细胞侧按 (cell_id 文字, in_nucleus) 排序，
-    # 与原先 groupby 的行序一致。
+    # 与 groupby 的行序一致。
     cell_codes, cell_text = _cell_codes(points)
     order = np.argsort(cell_text, kind="stable")
     cell_rank = np.empty(len(cell_text), np.int64)
