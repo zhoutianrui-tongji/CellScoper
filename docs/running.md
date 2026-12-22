@@ -49,4 +49,4 @@ Repeat the original command with the same inputs and output directory. Sharded r
 | Show timing during a run | `--internal-progress` |
 | Hide input previews | `--no-show-sample` |
 
-See [resume](configuration.md#change-impact-and-resume) for details; `annotation.evidence_table_file` supplies a custom [reference](configuration.md#reference).
+See [resume](configuration.md#change-impact-and-resume) for details; `annotation.evidence_table_file` supplies a custom [reference](annotation.md#reference).

@@ -93,18 +93,20 @@ pts = df.loc[df.cell_id == cid]
 
 # 3. Plot the 4 views
 ink = "#14213D"
-dom_colors = {-1: "#CCD5E1", 0: "#1D4ED8", 1: "#F06449", 2: "#0D9488"}
-lab_colors = {"Cytosol": "#CAD4DE", "Nucleus": "#7188A6"}
-pal = ["#007494", "#C58209", "#862E80", "#CD3B63", "#0D9488"]
-for j, k in enumerate(sorted(set(pts.subcellular_annotation) - set(lab_colors))):
-    lab_colors[k] = pal[j % len(pal)]
+md_colors = ["#1BAF7A", "#E34948", "#EDA100", "#6250D6", "#008300", "#E87BA4"]
+dom_colors = {f"MD{k}": md_colors[k % len(md_colors)] for k in sorted(set(pts["meta-domain"]) - {-1})}
+dom_colors["Background"] = "#DCDBD6"
+domains = pts["meta-domain"].map(lambda k: f"MD{k}" if k >= 0 else "Background")
+# Add a color here for each structure of a custom reference
+lab_colors = {"ER": "#EB6834", "Mitochondria": "#2A78D6", "Nuclear Speckle": "#6250D6", "Lamina": "#008300",
+              "Nucleolus": "#E87BA4", "Nucleus": "#A19F99", "Cytosol": "#DCDBD6"}
 
 fig, axes = plt.subplots(1, 4, figsize=(13, 4), facecolor="white")
 views = [
     ("RNA positions", ink),
     ("MetaSpots", plt.get_cmap("tab20")(pd.factorize(pts.metaspot)[0] % 20)),
-    ("MetaDomains", [dom_colors.get(v, "#0EA5E9") for v in pts["meta-domain"]]),
-    ("Structure labels", [lab_colors[v] for v in pts.subcellular_annotation]),
+    ("MetaDomains", domains.map(dom_colors)),
+    ("Structure labels", pts.subcellular_annotation.astype(str).map(lab_colors)),
 ]
 for ax, (title, c) in zip(axes, views):
     ax.scatter(pts.x_location, pts.y_location, color=c, s=3, linewidths=0)
@@ -114,9 +116,17 @@ for ax, (title, c) in zip(axes, views):
     ax.set(title=title, aspect="equal")
     ax.invert_yaxis()
     ax.set_axis_off()
+for ax, colors, shown in [(axes[2], dom_colors, domains), (axes[3], lab_colors, pts.subcellular_annotation)]:
+    for name in [k for k in colors if k in set(shown)]:
+        ax.scatter([], [], color=colors[name], s=24, label=name)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, 0), ncol=2, frameon=False, fontsize=9)
 plt.tight_layout()
 plt.show()
 ```
+
+![One cell shown as RNA positions, MetaSpots, MetaDomains and structure labels](example-cell.png)
+
+The plot for the bundled example. Solid lines trace the cell and dotted lines the nucleus. Gray transcripts in the third panel belong to no MetaDomain. In the fourth panel, `Nucleus` and `Cytosol` mark transcripts without a structure label. Training on different hardware can change individual labels slightly.
 
 ## Step 5 — Combine with existing cell types & downstream analyses
 
@@ -124,11 +134,11 @@ Once you have cell-type labels or spatial niches from Scanpy / Seurat (indexed b
 
 ### 5a. Add per-cell structure features to a Scanpy `AnnData`
 
-Pivot `cell_structure_features.parquet` into a `cell × structure` table and attach it directly to `adata_cells.obs` for UMAP coloring or statistical testing:
+Keep the [supported structures](outputs.md#which-labels-have-support), pivot `cell_structure_features.parquet` into a `cell × structure` table and attach it directly to `adata_cells.obs` for UMAP coloring or statistical testing:
 
 ```python
 features = pd.read_parquet(out / "cell_structure_features.parquet")
-struct_tbl = features.loc[features["kind"] == "structure"].copy()
+struct_tbl = features.loc[features["feature"].isin(report["supported_structures"])]
 share_matrix = struct_tbl.pivot_table(
     index="cell_id", columns="feature", values="layer_transcript_share", aggfunc="mean"
 ).add_prefix("share__")
@@ -139,7 +149,7 @@ adata_cells.obs = adata_cells.obs.join(share_matrix, how="left")
 
 For MetaDomains, select `kind == "metadomain"` and use `transcript_share`. Pivot on both `feature` and `in_nucleus` to keep the two cell sides separate.
 
-### 5b. Compare spatial arrangement across cell types
+### 5b. Compare spatial arrangement across cell types { #pooled-concentration }
 
 Both `transcript_share` and `layer_transcript_share` can vary with transcript depth and `reference_coverage`. When comparing cell types or conditions:
 
@@ -151,7 +161,7 @@ from cellscoper.cell_features import pooled_concentration
 
 # cell_types: pandas Series mapping cell_id -> cell type label
 group_conc = pooled_concentration(features, cell_types, min_cells=20)
-print(group_conc.loc[group_conc["kind"] == "structure",
+print(group_conc.loc[group_conc["feature"].isin(report["supported_structures"]),
                      ["group", "feature", "cells", "transcript_share", "concentration"]])
 ```
 

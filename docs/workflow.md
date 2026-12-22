@@ -32,7 +32,7 @@ With the packaged `config/params.yaml` the pipeline runs these steps:
    The threshold `evidence_axis_q` sets the initial label layers (`subcellular_label__<structure>`,
    which may overlap, as ER and Mitochondria do), and each cell's amount comes from the share of the structure's
    markers among its reference-gene transcripts. `subcellular_annotation` keeps one label per MetaSpot (lowest `q`), and held-out
-   reference markers assess enrichment without changing labels. See the [label rule](configuration.md#label-rule).
+   reference markers assess enrichment without changing labels. See the [label rule](annotation.md#label-rule).
 7. **Cell × structure table** (`cellscoper/cell_features.py`): writes `cell_structure_features.parquet` (per cell side,
    structure label and MetaDomain: labelled share of MetaSpots and transcripts, per-layer `layer_*_share`, pair
    co-localisation `concentration`, and `reference_coverage`) and `gene_structure_composition.parquet` (per gene, side,

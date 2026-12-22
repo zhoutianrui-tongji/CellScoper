@@ -17,27 +17,56 @@ spots.file.close()
 
 Exclude background (`-1`) when counting domains. When reading older runs, check the IDs directly because v1.0.0 summaries include the background row. If every MetaSpot has ID `-1`, the run found no non-background domains. Domain IDs belong to a single run — compare gene profiles and spatial patterns before linking domains across samples.
 
-## Which labels have support?
+![Bar charts of MetaDomain sizes with top genes, and MetaSpots above threshold in real and gene-shuffled cells](example-metadomains.png)
+
+`figures/06_metadomains.png` from the [1,000-cell example](tutorial.md). (a) Three MetaDomains, with their size, nuclear share and most enriched genes. (b) Each is far more common in real cells than after shuffling the genes.
+
+## Which labels have support? { #which-labels-have-support }
 
 Open `evidence_annotation_report.json`. Check `resolution.determinable` and `resolution.status` (`pass`, `fail`, or `indeterminate`) before interpreting `resolution.passed`. A `fail` leaves only segmentation labels. With `indeterminate`, annotation proceeds without the resolution check. Review `supported_structures` alongside the separate held-out validation results.
 
+![Held-out marker enrichment, final label shares and per-study gate for each structure](example-validation.png)
+
+`figures/07_annotation_validation.png` from the same run. (a) Held-out marker RNA in labelled regions relative to the rest; values above 1 mean enrichment. (b) Share of MetaSpots with each final label. (c) One dot per study; a structure needs at least two studies to the right of its line. Lamina, Nuclear Speckle, ER and Mitochondria pass. Nucleolus and Nuclear Pore do not, so they are not labelled.
+
 !!! note "Interpreting annotation labels"
-    `subcellular_annotation` keeps one label per MetaSpot; each structure also writes a boolean layer `subcellular_label__<structure>`, and layers may overlap (see the [label rule](configuration.md#label-rule)). The fallback labels `Nucleus` and `Cytosol` describe segmentation — a structure label indicates RNA enrichment, not a measured organelle boundary.
+    `subcellular_annotation` keeps one label per MetaSpot; each structure also writes a boolean layer `subcellular_label__<structure>`, and layers may overlap (see the [label rule](annotation.md#label-rule)). The fallback labels `Nucleus` and `Cytosol` describe segmentation — a structure label indicates RNA enrichment, not a measured organelle boundary.
 
 ## How much RNA carries a label?
 
-In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. Use `layer_transcript_share` for overlapping structure layers. Missing values indicate an unavailable layer. Compare cells at matched RNA depth and use `concentration` to assess spatial clustering. See the [feature definitions](configuration.md#cell-x-structure-table).
+In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. To compare the amount of a structure, use `layer_transcript_share`, which counts the structure's own layer. Compare cells at matched RNA depth.
+
+!!! warning "A share of 0 can mean “not supported”"
+    Structures missing from `supported_structures` stay in the table with a share of 0 in every cell. This means that the data did not support labelling them; it says nothing about whether the cells contain them. In the 1,000-cell example this applies to Nucleolus and Nuclear Pore. Keep only supported structures before plotting or testing.
 
 ```python
+import json
 import pandas as pd
 
 features = pd.read_parquet("sample_out/cell_structure_features.parquet")
-print(
-    features.groupby(["kind", "feature", "in_nucleus"])["transcript_share"]
-    .mean()
-    .round(3)
-)
+with open("sample_out/evidence_annotation_report.json") as handle:
+    supported = json.load(handle)["supported_structures"]
+
+structures = features[features["feature"].isin(supported)]
+print(structures.groupby(["feature", "in_nucleus"])["layer_transcript_share"].mean().round(3))
 ```
+
+### Columns of the cell × structure table { #cell-structure-columns }
+
+`cell_structure_features.parquet` has one row per cell, cell side and feature.
+
+| Column | Meaning | When to use it |
+| --- | --- | --- |
+| `cell_id`, `in_nucleus` | Cell, and its side (`True` = nucleus, `False` = cytoplasm). | Join with your cell metadata. |
+| `kind`, `feature` | `structure` or `metadomain`, and its name (`ER`, `MD0`, …). | Select rows. |
+| `n_transcripts`, `n_metaspots` | Transcripts and MetaSpots on this cell side. | Match cells by RNA depth. |
+| `layer_transcript_share`, `layer_metaspot_share` | Share of the side's transcripts or MetaSpots in the structure's own layer. Layers may overlap, so shares can add up to more than 1. Empty for MetaDomains. | Compare the amount of a structure. |
+| `transcript_share`, `metaspot_share` | The same shares counted from the single final label or the MetaDomain. | Amounts of MetaDomains; composition in which each MetaSpot counts once. |
+| `concentration` | How closely the feature's genes sit together: `pair_obs / pair_exp`. 1 = as if genes were shuffled within the cell side; above 1 = clustered. Empty on sides with fewer than 20 transcripts. | Compare spatial clustering between groups of cells with [`pooled_concentration`](tutorial.md#pooled-concentration); single cells are noisy. |
+| `pairs`, `pair_obs`, `pair_exp` | Neighbouring transcript pairs, their weighted sum over pairs of different genes, and its expected value after shuffling. | Pool cells: `sum(pair_obs) / sum(pair_exp)`. |
+| `reference_coverage` | Share of the side's transcripts from genes in the [reference](annotation.md#reference). | Check it before comparing cell types; low coverage underestimates structure amounts. |
+
+`concentration` is computed from gene weights, so unsupported structures have values too. Leave them out as above.
 
 ## File index
 

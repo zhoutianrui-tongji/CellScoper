@@ -38,6 +38,7 @@ nav:
       - 输入表格式: inputs.md
   - 使用指南:
       - 工作原理: workflow.md
+      - 结构注释: annotation.md
       - 结果解读: outputs.md
       - 大规模运行: running.md
   - 示例与案例:
