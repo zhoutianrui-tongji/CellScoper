@@ -312,6 +312,10 @@
   align-items: stretch;
 }
 
+.routes.examples {
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+}
+
 .routes p {
   margin: 0;
 }
@@ -417,6 +421,11 @@
   overflow: hidden;
   -webkit-mask-image: linear-gradient(#000 55%, transparent);
   mask-image: linear-gradient(#000 55%, transparent);
+}
+
+.jupyter-wrapper .celltoolbar,
+.jupyter-wrapper .cs-code-hidden .CodeMirror {
+  display: none !important;
 }
 
 .cs-code-toggle {

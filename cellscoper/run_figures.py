@@ -28,8 +28,6 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
-from .checkpoints import _save_fig
-
 FIGURES_DIR = "figures"
 _LOG = logging.getLogger("cellscoper")
 
@@ -49,11 +47,12 @@ _DOMAIN_COLOURS = ["#1baf7a", "#e34948", "#eda100", "#6250d6", "#008300", "#e87b
 _DOMAIN_MARKERS = ["o", "^", "s", "D", "v", "P"]
 
 
-def _outline_xy(vertices: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
+def _outline_xy(vertices: pd.DataFrame, nucleus: bool = False) -> Tuple[np.ndarray, np.ndarray]:
     """一个细胞的边界顶点 → 闭合轮廓 (x, y)。
 
     顶点已按轮廓顺序排列时原样使用；有些平台只给出无序的边界像素（落在等距网格上），
     这时把像素填充成掩膜再取外轮廓，否则直接连线会画成乱线。
+    ``nucleus=True`` 时画判断核内外实际使用的多边形（多核细胞的几个核合成一个凸轮廓）。
     """
     import shapely
     from contourpy import contour_generator
@@ -61,6 +60,11 @@ def _outline_xy(vertices: pd.DataFrame) -> Tuple[np.ndarray, np.ndarray]:
 
     p = vertices[["vertex_x", "vertex_y"]].to_numpy(float)
     p = p[np.isfinite(p).all(axis=1)]
+    if nucleus:
+        from .geometry import _ordered_polygon
+        q = _ordered_polygon(p)
+        if q is not None:
+            return np.r_[q[:, 0], q[:1, 0]], np.r_[q[:, 1], q[:1, 1]]
     if len(p) >= 3 and shapely.Polygon(p).is_valid:
         return np.r_[p[:, 0], p[:1, 0]], np.r_[p[:, 1], p[:1, 1]]
     steps = np.diff(np.unique(p[:, 0]))
@@ -191,6 +195,8 @@ def _save(fig: Figure, out_dir: str, name: str, bottom: float = 0.0) -> None:
     overlaps = text_overlaps(fig)
     if overlaps:
         _LOG.warning("Diagnostic figure %s: %d overlapping text pairs, e.g. %s", name, len(overlaps), overlaps[:3])
+    from .checkpoints import _save_fig  # 导入 checkpoints 会改写线程环境变量；plot_cell 只用本模块的画图函数
+
     _save_fig(fig, out_dir, name, dpi=200, folder=FIGURES_DIR)
 
 
@@ -563,7 +569,7 @@ def plot_lens_signal(out_dir: str, z: np.ndarray, lens: Mapping, spot_names: Opt
             if bounds is not None:
                 vtx = bounds[bounds["cell_id"].astype(str) == cell]
                 if len(vtx):
-                    c.plot(*_outline_xy(vtx), color=colour, lw=0.9)
+                    c.plot(*_outline_xy(vtx, nucleus=bounds is nucleus_bounds), color=colour, lw=0.9)
         c.set_aspect("equal")
         c.set_xticks([])
         c.set_yticks([])
@@ -769,7 +775,7 @@ def plot_example_cells(out_dir: str, rows: pd.DataFrame, cell_bounds: Optional[p
             return
         v = bounds[bounds["cell_id"].astype(str) == cell]
         if len(v):
-            ax.plot(*_outline_xy(v), color=colour, lw=lw)
+            ax.plot(*_outline_xy(v, nucleus=bounds is nucleus_bounds), color=colour, lw=lw)
 
     for r, cell in enumerate(cells):
         pts = by_cell.get(cell)
@@ -872,7 +878,7 @@ def plot_embedding_rgb(out_dir: str, z: np.ndarray, spot_names: pd.Index, rows: 
             if bounds is not None:
                 vtx = bounds[bounds["cell_id"].astype(str) == cell]
                 if len(vtx):
-                    ax.plot(*_outline_xy(vtx), color=colour, lw=0.9)
+                    ax.plot(*_outline_xy(vtx, nucleus=bounds is nucleus_bounds), color=colour, lw=0.9)
         ax.set_aspect("equal")
         ax.set_xticks([])
         ax.set_yticks([])

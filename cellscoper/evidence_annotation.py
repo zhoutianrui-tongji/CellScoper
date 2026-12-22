@@ -20,7 +20,6 @@ import numpy as np
 import pandas as pd
 
 from .gene_symbols import evidence_on_panel
-from .runtime import _preferred_n_jobs
 
 
 NUCLEAR_STRUCTURES = ("Nucleolus", "Lamina", "Nuclear Pore", "Nuclear Speckle")
@@ -362,6 +361,7 @@ def run_evidence_annotation(
             rho,
         )
     else:
+        from .runtime import _preferred_n_jobs  # 导入 runtime 会改写线程环境变量；只读结果时不应触发
         from .structure_axes import annotate as annotate_axes
 
         lens = (axis_inputs or {}).get("lens")

@@ -19,6 +19,8 @@ venv/
 /examples/quick_inputs/
 /examples/quick_out/
 /examples/discovery_out/
+/examples/xenium_run/
+/examples/structures.csv
 /sample_out/
 /container_out/
 /section_out/

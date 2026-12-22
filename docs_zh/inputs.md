@@ -5,6 +5,8 @@ CellScoper 需要三张核心输入表（支持 CSV 或 Parquet，自动识别�
 !!! tip "10x Xenium 原生兼容"
     10x Xenium 导出的 `transcripts.parquet`、`cell_boundaries.parquet` 和 `nucleus_boundaries.parquet` 列名已原生兼容，运行前请先[过滤转录本](#filter-transcripts)，并了解[一个细胞有多个核时如何处理](#nucleus-boundaries)；CosMx 或自定义分割结果按下方格式重命名对应列即可。
 
+    [完整案例：从 Xenium 输出文件夹到结果 →](xenium.ipynb)
+
 !!! tip "已经有 Scanpy 或 Seurat 对象？"
     [对同一批细胞运行 CellScoper，再把结构结果接回来](single-cell.ipynb)。
 

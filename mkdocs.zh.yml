@@ -42,9 +42,10 @@ nav:
       - 结果解读: outputs.md
       - 大规模运行: running.md
   - 示例与案例:
-      - 从 RNA 到亚细胞结构: tutorial.ipynb
-      - 接入单细胞空间分析: single-cell.ipynb
-      - 从组织到单个分子: gallery.ipynb
+      - 从 Xenium 文件夹到结果: xenium.ipynb
+      - 看看一个细胞的内部: tutorial.ipynb
+      - 接入单细胞分析: single-cell.ipynb
+      - 成果展示：整张切片: gallery.ipynb
   - 参考手册:
       - 参数配置: configuration.md
 hooks:

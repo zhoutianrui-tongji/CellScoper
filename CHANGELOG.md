@@ -5,7 +5,21 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+- `cellscoper.read_structures(out_dir)` returns the supported structures as an AnnData of cells × structures, with the
+  evidence for each structure in `var`. Cells with fewer than 50 transcripts on the structure's side are missing (NaN).
+- `cellscoper.plot_cell(out_dir, cell_id)` draws one cell with its outlines, in Matplotlib or as an interactive Plotly
+  figure.
+- Example `examples/xenium.ipynb` with a small Xenium folder: filter, run, decide which structures to use, compare cell
+  types, and move on to the whole section.
+
+### Changed
+- The other example notebooks are shorter and say for each result what to look for, what it shows and what to check. The
+  whole-section page is a showcase with its code folded.
+
 ### Fixed
+- Diagnostic figures draw the nucleus outline that decides which transcripts are nuclear. For cells with several nuclei
+  the drawn line differed from it; the labels are unchanged.
 - `--dry-run-diff` leaves `run_manifest.json` and `effective_params.yaml` of the last run unchanged and prints the stage
   the next run would start from.
 - The log line of each structure names the held-out marker check instead of calling its result `supported`, the word used
