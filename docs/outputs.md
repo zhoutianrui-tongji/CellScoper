@@ -19,7 +19,7 @@ Exclude background (`-1`) when counting domains. When reading older runs, check 
 
 ![Bar charts of MetaDomain sizes with top genes, and MetaSpots above threshold in real and gene-shuffled cells](example-metadomains.png)
 
-`figures/06_metadomains.png` from the [1,000-cell example](tutorial.md). (a) Three MetaDomains, with their size, nuclear share and most enriched genes. (b) Each is far more common in real cells than after shuffling the genes.
+`figures/06_metadomains.png` from the [1,000-cell example](tutorial.ipynb). (a) Three MetaDomains, with their size, nuclear share and most enriched genes. (b) Each is far more common in real cells than after shuffling the genes.
 
 ## Which labels have support? { #which-labels-have-support }
 
@@ -62,7 +62,7 @@ print(structures.groupby(["feature", "in_nucleus"])["layer_transcript_share"].me
 | `n_transcripts`, `n_metaspots` | Transcripts and MetaSpots on this cell side. | Match cells by RNA depth. |
 | `layer_transcript_share`, `layer_metaspot_share` | Share of the side's transcripts or MetaSpots in the structure's own layer. Layers may overlap, so shares can add up to more than 1. Empty for MetaDomains. | Compare the amount of a structure. |
 | `transcript_share`, `metaspot_share` | The same shares counted from the single final label or the MetaDomain. | Amounts of MetaDomains; composition in which each MetaSpot counts once. |
-| `concentration` | How closely the feature's genes sit together: `pair_obs / pair_exp`. 1 = as if genes were shuffled within the cell side; above 1 = clustered. Empty on sides with fewer than 20 transcripts. | Compare spatial clustering between groups of cells with [`pooled_concentration`](tutorial.md#pooled-concentration); single cells are noisy. |
+| `concentration` | How closely the feature's genes sit together: `pair_obs / pair_exp`. 1 = as if genes were shuffled within the cell side; above 1 = clustered. Empty on sides with fewer than 20 transcripts. | Compare spatial clustering between groups of cells with [`pooled_concentration`](single-cell.ipynb#pooled-concentration); single cells are noisy. |
 | `pairs`, `pair_obs`, `pair_exp` | Neighbouring transcript pairs, their weighted sum over pairs of different genes, and its expected value after shuffling. | Pool cells: `sum(pair_obs) / sum(pair_exp)`. |
 | `reference_coverage` | Share of the side's transcripts from genes in the [reference](annotation.md#reference). | Check it before comparing cell types; low coverage underestimates structure amounts. |
 

@@ -2,7 +2,7 @@
 
 ## Prepare a whole section
 
-Start with the [included tutorial](gallery.md#try-the-smaller-tutorial) to verify your installation. For a full run, export the three [input tables](inputs.md) to `section/`. Keep cell IDs unique across fields of view and use one coordinate system for transcripts and both sets of polygons.
+Start with the [included tutorial](tutorial.ipynb) to verify your installation. For a full run, export the three [input tables](inputs.md) to `section/`. Keep cell IDs unique across fields of view and use one coordinate system for transcripts and both sets of polygons.
 
 The [execution profile](configuration.md#execution) depends on the observed number of MetaSpots. On very large runs, `module5.lens_spots_per_epoch` limits how many randomly selected MetaSpots contribute to each training epoch. Save the settings below as `section.yaml` and run with your own section files:
 
@@ -32,7 +32,7 @@ The [execution profile](configuration.md#execution) depends on the observed numb
 2. Read `intermediate_results/execution_plan.json` under the output directory (`exact`, `sampled`, or `streaming`; Parquet inputs above `execution.sharded_min_transcripts` route through cell-sharded execution).
 3. Sharded runs write transcripts to `final_data_dataset/` instead of `final_data.parquet`; check for both `_manifest.json` and `_SUCCESS` there. Each cell stays in one part file, and `pandas.read_parquet` reads the folder.
 
-[Plot a whole-section map and local views →](gallery.md#replot-the-whole-section)
+[Plot a whole-section map and local views →](gallery.ipynb)
 
 ## Resume a run
 

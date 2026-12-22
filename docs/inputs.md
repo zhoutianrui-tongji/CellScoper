@@ -5,6 +5,9 @@ CellScoper expects three primary tabular inputs (CSV or Parquet, auto-detected),
 !!! tip "10x Xenium compatibility"
     10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. [Filter the transcript table](#filter-transcripts) before the run. For CosMx or custom segmentations, rename the columns to match the schema below.
 
+!!! tip "Already have a Scanpy or Seurat object?"
+    [Run CellScoper on the same cells and bring the structures back](single-cell.ipynb).
+
 ## Transcripts (`--spatial`)
 
 - **Required columns**: `cell_id`, `x_location`, `y_location`, `feature_name`

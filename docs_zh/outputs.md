@@ -19,7 +19,7 @@ spots.file.close()
 
 ![各 MetaDomain 的大小与富集基因，以及真实细胞和基因打乱细胞中超过阈值的 MetaSpot 比例](example-metadomains.png)
 
-[1,000 细胞示例](tutorial.md)输出的 `figures/06_metadomains.png`。(a) 三个 MetaDomain 的大小、核内占比和富集最强的基因；(b) 每个 MetaDomain 在真实细胞中的比例都远高于基因打乱后的细胞。
+[1,000 细胞示例](tutorial.ipynb)输出的 `figures/06_metadomains.png`。(a) 三个 MetaDomain 的大小、核内占比和富集最强的基因；(b) 每个 MetaDomain 在真实细胞中的比例都远高于基因打乱后的细胞。
 
 ## 哪些结构注释得到了参考支持？ { #which-labels-have-support }
 
@@ -62,7 +62,7 @@ print(structures.groupby(["feature", "in_nucleus"])["layer_transcript_share"].me
 | `n_transcripts`、`n_metaspots` | 该细胞侧的转录本数和 MetaSpot 数。 | 按 RNA 深度匹配细胞。 |
 | `layer_transcript_share`、`layer_metaspot_share` | 该细胞侧落在该结构独立图层中的转录本或 MetaSpot 比例。图层可以重叠，各结构相加可能超过 1。MetaDomain 行为空。 | 比较某个结构的含量。 |
 | `transcript_share`、`metaspot_share` | 按唯一的最终标签或 MetaDomain 统计的同类比例。 | 比较 MetaDomain 的含量，或查看每个 MetaSpot 只计一次的组成。 |
-| `concentration` | 该特征的基因彼此靠近的程度，即 `pair_obs / pair_exp`。1 表示与细胞侧内打乱基因后相同，大于 1 表示聚集。转录本少于 20 条的细胞侧为空。 | 用 [`pooled_concentration`](tutorial.md#pooled-concentration) 比较细胞群体的空间聚集程度；单个细胞的值噪声较大。 |
+| `concentration` | 该特征的基因彼此靠近的程度，即 `pair_obs / pair_exp`。1 表示与细胞侧内打乱基因后相同，大于 1 表示聚集。转录本少于 20 条的细胞侧为空。 | 用 [`pooled_concentration`](single-cell.ipynb#pooled-concentration) 比较细胞群体的空间聚集程度；单个细胞的值噪声较大。 |
 | `pairs`、`pair_obs`、`pair_exp` | 相邻转录本对的数量、不同基因配对的加权和，以及打乱基因后的期望值。 | 合并多个细胞：`sum(pair_obs) / sum(pair_exp)`。 |
 | `reference_coverage` | 该细胞侧转录本中来自[参考证据表](annotation.md#reference)基因的比例。 | 比较细胞类型前先查看；覆盖率低时结构含量会被低估。 |
 
