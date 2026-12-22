@@ -33,12 +33,10 @@ If the section was processed in parts, its transcripts are in the folder `final_
 
 Repeat the original command with the same inputs and output directory. Sharded runs track completed steps separately. The stage selector `--resume-from` and the stage preview below apply only to non-sharded runs.
 
-!!! warning "Previewing a run updates its records"
-    `--dry-run-diff` previews stages but overwrites `run_manifest.json` and `effective_params.yaml`. Save copies first if you need the previous records. Run again without the flag to execute.
-
 | Task | Option |
 | --- | --- |
 | Reuse upstream checkpoints for annotation | `--resume-from annotate` |
+| Preview which stages would rerun, without running them | `--dry-run-diff` |
 | Start over | `--no-resume` |
 | Avoid saving intermediate checkpoints | `--no-save-intermediate` |
 | Show timing during a run | `--internal-progress` |

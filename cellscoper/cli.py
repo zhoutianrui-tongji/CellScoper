@@ -3,6 +3,7 @@ import copy
 import functools
 import json
 import subprocess
+import tempfile
 try:
     import warnings as _warnings
     # Keep only known third-party compatibility notices quiet. Runtime and
@@ -166,9 +167,15 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, no_resume, no_sa
         "dry_run_diff": bool(dry_run_diff),
     }
 
-    effective_config_path = os.path.join(out_dir, "effective_params.yaml")
+    # A preview writes its configuration and manifest to a temporary folder, so the records of the last run stay unchanged.
+    record_dir = (
+        click.get_current_context().with_resource(tempfile.TemporaryDirectory(prefix="cellscoper-"))
+        if dry_run_diff
+        else out_dir
+    )
+    effective_config_path = os.path.join(record_dir, "effective_params.yaml")
     params_used_path = os.path.join(out_dir, "params_used.yaml")
-    manifest_path = os.path.join(out_dir, "run_manifest.json")
+    manifest_path = os.path.join(record_dir, "run_manifest.json")
     previous_invocation = None
     # A SIGKILL/OOM/segmentation fault cannot execute the normal error handler,
     # so an older manifest may remain marked ``running``. The output-directory
@@ -388,8 +395,8 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, no_resume, no_sa
             f"[red]Pipeline failed ({type(exc).__name__}): {exc}[/red]"
         )
         console.print(
-            f"[yellow]See {os.path.join(out_dir, 'cellscoper.error.log')} "
-            f"and {manifest_path}[/yellow]"
+            f"[yellow]See {os.path.join(out_dir, 'cellscoper.error.log')}"
+            f"{'' if dry_run_diff else f' and {manifest_path}'}[/yellow]"
         )
         raise click.ClickException(str(exc)) from exc
     finally:
@@ -400,7 +407,9 @@ def main(spatial, cell_boundaries, nucleus_boundaries, out_dir, no_resume, no_sa
 
     if dry_run_diff:
         console.print(
-            f"[green]Dry-run complete.[/green] Manifest: {manifest_path}"
+            "[green]Dry run complete.[/green] The next run would start from "
+            f"{'load_inputs' if no_resume else outputs['start_from']}; "
+            f"changed stages: {', '.join(outputs['changed_stages']) or 'none'}. The records of the last run are unchanged."
         )
         return
     console.print(
