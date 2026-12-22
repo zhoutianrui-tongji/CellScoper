@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+- The documentation examples are Jupyter notebooks shown with their outputs and interactive plots: from RNA to structures
+  (`examples/discovery.ipynb`), adding structures to a Scanpy, Squidpy or Seurat analysis
+  (`examples/single_cell.ipynb`) and a whole section (`examples/whole_section.ipynb`). `discovery.ipynb` needs `plotly` and runs all 1,000 cells unless `quick = True`.
+
 ## [1.1.1] - 2026-12-22
 
 Labels and tables are the same as in 1.1.0 for the same input and configuration. Resuming a 1.1.0 output directory

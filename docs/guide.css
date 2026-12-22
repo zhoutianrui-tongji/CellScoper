@@ -391,3 +391,38 @@
     margin: auto;
   }
 }
+
+/* Notebook 页面：图占满正文宽度，长代码默认折叠 */
+.md-grid:has(.jupyter-wrapper) {
+  max-width: 72rem;
+}
+
+.jupyter-wrapper .jp-OutputArea-prompt {
+  display: none;
+}
+
+.jupyter-wrapper .jp-OutputArea-output img {
+  max-width: 100%;
+  border-radius: 0.3rem;
+}
+
+.jupyter-wrapper .cs-code-folded pre {
+  max-height: 7.5em;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 55%, transparent);
+  mask-image: linear-gradient(#000 55%, transparent);
+}
+
+.cs-code-toggle {
+  display: block;
+  margin: 0.2rem 0 0.6rem auto;
+  font-size: 0.65rem;
+  color: var(--md-typeset-a-color);
+  cursor: pointer;
+}
+
+/* 图表自带白底，深色模式下保持可读 */
+[data-md-color-scheme="slate"] .jupyter-wrapper .js-plotly-plot {
+  background: #ffffff;
+  border-radius: 0.3rem;
+}

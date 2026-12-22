@@ -25,7 +25,7 @@ For installation instructions, whole-section examples and a complete usage guide
 
 - [Get started](https://zhoutianrui-tongji.github.io/CellScoper/start/) with a Linux environment and your first sample.
 - [Explore the workflow](https://zhoutianrui-tongji.github.io/CellScoper/workflow/) from MetaSpots to validated structure labels.
-- [Whole-section gallery](https://zhoutianrui-tongji.github.io/CellScoper/gallery/) showing 168,236 cells and 479M transcripts.
+- Example notebooks: [from RNA to structures](https://zhoutianrui-tongji.github.io/CellScoper/tutorial/), [add structures to a Scanpy, Squidpy or Seurat analysis](https://zhoutianrui-tongji.github.io/CellScoper/single-cell/) and [zoom from a whole section of 168,236 cells to single molecules](https://zhoutianrui-tongji.github.io/CellScoper/gallery/).
 - [Configure a run](https://zhoutianrui-tongji.github.io/CellScoper/configuration/) or [resume a large analysis](https://zhoutianrui-tongji.github.io/CellScoper/running/).
 
 ## Quick start

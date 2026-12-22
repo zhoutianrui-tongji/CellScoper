@@ -40,10 +40,17 @@ nav:
       - Reading results: outputs.md
       - Running at scale: running.md
   - Examples:
-      - End-to-end tutorial: tutorial.md
-      - Whole-section gallery: gallery.md
+      - From RNA to structures: tutorial.ipynb
+      - Add to your single-cell analysis: single-cell.ipynb
+      - From tissue to molecules: gallery.ipynb
   - Reference:
       - Configuration: configuration.md
+plugins:
+  - search
+  - mkdocs-jupyter:
+      include: ["*.ipynb"]
+      ignore_h1_titles: true
+      cache: false
 markdown_extensions:
   - md_in_html
   - attr_list

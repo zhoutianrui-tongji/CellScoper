@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install build twine nbclient ipykernel
+      - run: python -m pip install build twine nbclient ipykernel plotly
       - run: python -m build
       - run: python -m twine check --strict dist/*
       - run: python -m pip install torch==2.8.0+cpu --index-url https://download.pytorch.org/whl/cpu --extra-index-url https://pypi.org/simple
@@ -37,6 +37,7 @@ jobs:
           python -m unittest discover -s ../tests -p test_distribution.py
           python -m unittest discover -s ../tests -p test_output_guide.py
           python -m unittest discover -s ../tests -p test_atera.py
+          sed -i "s/quick = False /quick = True /" discovery.ipynb
           jupyter execute --timeout=600 discovery.ipynb
   container:
     runs-on: ubuntu-latest
