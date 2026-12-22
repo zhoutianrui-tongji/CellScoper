@@ -93,9 +93,9 @@
 - **定量与定位**：每个结构先取 `q <= evidence_axis_q`（`0.2`）的 MetaSpot。转录本 ≥ 50 的细胞侧再计算结构信号——该结构标志基因在参考基因转录本中的占比，转录本少的细胞向全数据集占比收缩——并按分位数插值映射到检出标志基因的细胞上（无标志基因则为零）。细胞内按结构得分从高到低标注 MetaSpot，直到达到该细胞的份额。
 - **图层与 `subcellular_annotation`**：每个结构有一个布尔图层 `subcellular_label__<structure>`，图层之间可以重叠。`subcellular_annotation` 每个 MetaSpot 只保留一个标签（取最小 `q`，平手优先 ER），否则为 `Nucleus`/`Cytosol`。
 
-### 留出验证 { #structure-axes }
+### 留出验证 { #held-out-validation }
 
-五折留出验证（`evidence_validation_folds`: `5`，`evidence_bootstrap`: `2000`，`evidence_axis_validation_cells`: `3000`，`evidence_min_gene_transcripts`: `50`）评估独立标志基因的富集度，不改动标签。`evidence_max_cells`（`10000`）限制用于设定阈值的细胞数；`evidence_seed`（`0`）。`evidence_min_resolution`（`0.7`）检验核质跨半分类准确率（`resolution.status`：`pass`、`fail`，合格基因少于 30 个时为 `indeterminate`），低于阈值时只报告 `Nucleus`/`Cytosol`（详见 [结果解读中的验证说明](outputs.md#which-labels-have-support)）。
+五折留出验证（`evidence_validation_folds`: `5`，`evidence_bootstrap`: `2000`，`evidence_axis_validation_cells`: `3000`，`evidence_min_gene_transcripts`: `50`）评估独立标志基因的富集度，不改动标签。`evidence_max_cells`（`10000`）限制用于设定阈值的细胞数；`evidence_seed`（`0`）。`evidence_min_resolution`（`0.7`）检验核质跨半分类准确率（`resolution.status`：`pass`、`fail`，转录本足够参与检验的基因或细胞少于 30 个时为 `indeterminate`），低于阈值时只报告 `Nucleus`/`Cytosol`（详见 [结果解读中的验证说明](outputs.md#which-labels-have-support)）。
 
 ### 参考证据库 { #reference }
 
@@ -110,7 +110,7 @@
 | Nucleolus | Fazal 2019 (APEX-seq), Engel 2022 (Halo-seq), Knutson 2025 (μMap-seq), Barutcu 2022 (APEX2-seq), Ahola 2026 (Halo-seq) |
 | Nuclear Pore | Fazal 2019 (APEX-seq) |
 
-Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 4 个 `MT-*` 基因时，它们会加入 Mitochondria 标志基因。面板中以 HGNC 旧称或别名命名的基因通过 `src/hgnc_symbol_map.tsv`（`cellscoper/gene_symbols.py`）匹配。可通过 `reference_exclude_genes_file` 排除特定基因。
+Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 4 个 `MT-*` 基因时，它们会加入 Mitochondria 标志基因。面板中以 HGNC 旧称或别名命名的基因通过 `src/hgnc_symbol_map.tsv`（`cellscoper/gene_symbols.py`）匹配。`annotation.reference_exclude_genes_file` 用于从参考中排除特定基因（纯文本，每行一个基因名）。
 
 ## 细胞 × 结构特征表 { #cell-x-structure-table }
 
@@ -121,7 +121,7 @@ Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 
 
 ## `runtime` 与环境变量 { #runtime-parallelism }
 
-- **Runtime**：`n_jobs`、`joblib_backend`（`threading|loky`）、`blas_threads`、`numba_threads`。
+- **Runtime**：`n_jobs`（`12`）、`joblib_backend`（`loky`，可选 `threading`）、`blas_threads`（`1`）、`numba_threads`（`4`）。
 - **环境变量**：`CELLSCOPER_CONFIG`、`CELLSCOPER_N_JOBS`、`CELLSCOPER_JOBLIB_BACKEND`、`CELLSCOPER_CLUSTER_CHUNK`、`CELLSCOPER_FORCE_THREADS`。
 
 ## 变更检测与断点续跑 { #change-impact-and-resume }

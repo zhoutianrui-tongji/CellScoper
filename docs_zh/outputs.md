@@ -15,7 +15,7 @@ print(spots.obs["subcellular_annotation_support"].value_counts())
 spots.file.close()
 ```
 
-计数时请排除背景 `-1`（部分汇总对象会保留 `-1` 这一行）。如果所有 MetaSpot 都是 `-1`，说明该样本中没有检测到通过双半重复性检验的非背景结构域。MetaDomain 编号仅在单次运行内有效，跨样本比对时请对比其解码器基因谱与空间分布模式。
+计数时请排除背景 `-1`。v1.0.0 的汇总数字包含背景行，读取旧结果时请直接核对编号。如果所有 MetaSpot 都是 `-1`，说明该样本中没有检测到通过双半重复性检验的非背景结构域。MetaDomain 编号仅在单次运行内有效，跨样本比对时请对比其解码器基因谱与空间分布模式。
 
 ## 哪些结构注释得到了参考支持？ { #which-labels-have-support }
 

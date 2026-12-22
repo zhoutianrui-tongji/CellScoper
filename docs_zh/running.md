@@ -24,7 +24,7 @@
     ```
 
 !!! info "全切片实测资源参考"
-    在 [10x Genomics Atera](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) 全切片（**168,236 个细胞**、**479,345,287 条转录本**，共 23,713,544 个 MetaSpot，`streaming` 档位）上，使用单张 24 GB CUDA 显卡运行耗时约 7 小时 13 分钟，宿主内存峰值约 256 GiB。正式全量运行前建议先用代表性子集估算内存与磁盘空间。
+    在 [10x Genomics Atera](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer) 全切片的历史运行中（**168,236 个细胞**、**479,345,287 条转录本**，共 23,713,544 个 MetaSpot，`streaming` 档位），使用单张 24 GB CUDA 显卡运行耗时约 7 小时 13 分钟，宿主内存峰值约 256 GiB。正式全量运行前建议先用代表性子集估算内存与磁盘空间。
 
 ## 验证输出完整性
 

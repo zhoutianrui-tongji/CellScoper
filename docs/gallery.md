@@ -30,7 +30,7 @@ The field illustrates local organization. All totals above use the entire analyz
 
 ## Replot the whole section
 
-This figure uses archived whole-section results from the [10x Genomics Atera FFPE human breast cancer preview dataset](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The run retained annotated cells and gene probes with QV ≥ 20, used x, y and z transcript coordinates and projected the field onto x and y for display. The archived run used a resolution threshold of 0.3. Version 1.1.0 uses the evidence table and a default threshold of 0.7, so labels may differ.
+This figure uses archived whole-section results from the [10x Genomics Atera FFPE human breast cancer preview dataset](https://www.10xgenomics.com/datasets/atera-wta-ffpe-human-breast-cancer), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The run retained annotated cells and gene transcripts with QV ≥ 20, used x, y and z transcript coordinates and projected the field onto x and y for display. The archived run used a resolution threshold of 0.3. Version 1.1.0 uses the evidence table and a default threshold of 0.7, so labels may differ.
 
 After [running the whole section](running.md), run the [plotting script](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/examples/whole_section.py) from the repository root with matching cell polygons. The script requires non-sharded output.
 

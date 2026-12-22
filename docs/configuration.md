@@ -96,7 +96,7 @@ Annotation (`cellscoper/evidence_table.py`) uses the bundled 20-study RNA locali
 
 ### Held-out validation
 
-Held-out validation (`evidence_validation_folds`: `5`, `evidence_bootstrap`: `2000`, `evidence_axis_validation_cells`: `3000`, `evidence_min_gene_transcripts`: `50`) checks independent marker enrichment without altering labels. `evidence_max_cells` (`10000`) bounds the cells used to set thresholds; `evidence_seed` (`0`). `evidence_min_resolution` (`0.7`) checks symmetric cross-half nucleus vs. cytoplasm accuracy (`resolution.status`: `pass`, `fail`, or `indeterminate` if < 30 eligible genes); below it only `Nucleus`/`Cytosol` is reported.
+Held-out validation (`evidence_validation_folds`: `5`, `evidence_bootstrap`: `2000`, `evidence_axis_validation_cells`: `3000`, `evidence_min_gene_transcripts`: `50`) checks independent marker enrichment without altering labels. `evidence_max_cells` (`10000`) bounds the cells used to set thresholds; `evidence_seed` (`0`). `evidence_min_resolution` (`0.7`) checks symmetric cross-half nucleus vs. cytoplasm accuracy (`resolution.status`: `pass`, `fail`, or `indeterminate` when fewer than 30 genes or 30 cells have enough transcripts for the test); below it only `Nucleus`/`Cytosol` is reported.
 
 ### Reference { #reference }
 
@@ -111,7 +111,7 @@ The evidence table holds one row per gene, structure, study and assay (20 studie
 | Nucleolus | Fazal 2019 (APEX-seq), Engel 2022 (Halo-seq), Knutson 2025 (μMap-seq), Barutcu 2022 (APEX2-seq), Ahola 2026 (Halo-seq) |
 | Nuclear Pore | Fazal 2019 (APEX-seq) |
 
-Nuclear Pore has a single study and cannot pass the two-study gate. When at least four `MT-*` genes are measured, they are added to the Mitochondria markers. Panel genes named by a previous HGNC symbol or an alias are matched through `src/hgnc_symbol_map.tsv` (`cellscoper/gene_symbols.py`). Use `reference_exclude_genes_file` to hold out custom gene lists.
+Nuclear Pore has a single study and cannot pass the two-study gate. When at least four `MT-*` genes are measured, they are added to the Mitochondria markers. Panel genes named by a previous HGNC symbol or an alias are matched through `src/hgnc_symbol_map.tsv` (`cellscoper/gene_symbols.py`). `annotation.reference_exclude_genes_file` holds genes out of the reference (plain text, one gene symbol per line).
 
 ## Cell x structure table { #cell-x-structure-table }
 
@@ -122,7 +122,7 @@ Nuclear Pore has a single study and cannot pass the two-study gate. When at leas
 
 ## `runtime` & environment variables
 
-- **Runtime**: `n_jobs`, `joblib_backend` (`threading|loky`), `blas_threads`, `numba_threads`.
+- **Runtime**: `n_jobs` (`12`), `joblib_backend` (`loky`; or `threading`), `blas_threads` (`1`), `numba_threads` (`4`).
 - **Env vars**: `CELLSCOPER_CONFIG`, `CELLSCOPER_N_JOBS`, `CELLSCOPER_JOBLIB_BACKEND`, `CELLSCOPER_CLUSTER_CHUNK`, `CELLSCOPER_FORCE_THREADS`.
 
 ## Change impact and resume { #change-impact-and-resume }
