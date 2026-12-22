@@ -30,6 +30,7 @@ runtime:
 - The merged configuration plus CLI overrides is written atomically to `effective_params.yaml` (used by all stages and `CELLSCOPER_CONFIG`) and committed as `params_used.yaml` upon completion.
 - Explicit CLI/Python arguments always take precedence over YAML.
 - Options removed in v1.1.0 stop the run with an error that names them; delete them from the configuration file.
+- Unknown or misspelled options have no effect. The run continues and prints a warning at startup that names each one and suggests the closest known option.
 
 ## Advanced settings { #advanced-settings }
 

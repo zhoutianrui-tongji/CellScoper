@@ -1,9 +1,10 @@
 import os
 import copy
+import difflib
 import yaml
 import json
 import hashlib
-from typing import Any, Dict, Mapping, Optional, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 
 from .resource_paths import default_config_path
 
@@ -164,6 +165,30 @@ MODULE_PARAM_MAP: Dict[str, Tuple[str, ...]] = {
     ),
     'm6': (),
 }
+
+
+def unknown_keys(cfg: Mapping[str, Any], default_cfg: Mapping[str, Any]) -> List[Tuple[str, Optional[str]]]:
+    """Options in ``cfg`` that CellScoper does not read, each with the most similar known option (or None).
+
+    Known options are those of ``default_cfg`` (the packaged params.yaml) and the stage parameters. The ``run`` section
+    is skipped: the CLI writes it into params_used.yaml, which may be passed back as a configuration."""
+    known = {f"{s}.{k}" for s, v in default_cfg.items() if isinstance(v, Mapping) for k in v}
+    known.update(k for keys in STAGE_PARAM_MAP.values() for k in keys)
+    top = [*default_cfg, "run"]
+    found: List[Tuple[str, Optional[str]]] = []
+    for section, value in cfg.items():
+        if section not in top:
+            names = [str(section)]
+        elif section != "run" and isinstance(value, Mapping):
+            names = [f"{section}.{k}" for k in value if f"{section}.{k}" not in known]
+        else:
+            continue
+        for name in names:
+            elsewhere = sorted(k for k in known if k.rsplit(".", 1)[1] == name.rsplit(".", 1)[-1])
+            candidates = [k for k in known if k.startswith(f"{section}.")] or top
+            close = difflib.get_close_matches(name, candidates, n=1, cutoff=0.8)
+            found.append((name, (elsewhere or close or [None])[0]))
+    return found
 
 
 def _get_by_path(cfg: Dict[str, Any], dotted: str) -> Any:

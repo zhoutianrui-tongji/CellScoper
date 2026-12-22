@@ -30,6 +30,7 @@ runtime:
 - 合并后的完整配置与 CLI 覆盖项会原子写出为 `effective_params.yaml`（供所有阶段及 `CELLSCOPER_CONFIG` 读取），运行完成后保存为 `params_used.yaml`。
 - 显式传入的命令行或 Python 参数优先级高于 YAML。
 - v1.1.0 删除的配置项会让运行报错并给出其名称；从配置文件中删掉即可。
+- 未知或拼错的参数不起作用。运行会继续，启动时逐个给出警告，并提示最接近的已知参数。
 
 ## 高级参数 { #advanced-settings }
 
