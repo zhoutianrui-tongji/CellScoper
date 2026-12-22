@@ -33,7 +33,8 @@ def _write_output_guide(
   direction of the structure's genes in the RNA localization evidence table and
   averaged over neighbouring MetaSpots of its cell side. A structure is labelled
   only when its genes rank high on the LENS decoder in at least two independent
-  studies of the evidence table (per-study gate); otherwise its MetaSpots stay
+  studies of the evidence table (per-study gate) and at least 50 measured genes
+  are specific to it (small panels often have fewer); otherwise its MetaSpots stay
   `Nucleus` or `Cytosol`, so cells need not show every structure.
 - `subcellular_score__<structure>`, `subcellular_q__<structure>`: the
   continuous structure score of each MetaSpot and the estimated share of false

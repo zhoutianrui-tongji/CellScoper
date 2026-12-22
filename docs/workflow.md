@@ -12,7 +12,7 @@ A **MetaSpot** is a connected patch within one cell. A **MetaDomain** groups Met
 2. **Group transcripts into MetaSpots.** Split the nucleus and the cytoplasm of each cell into connected patches of about 15 transcript sites, using position and local gene composition.
 3. **Learn what makes each patch distinct.** GE captures which genes lie close together within cells. LENS hides some genes and learns to predict them, which shows where a patch differs from the rest of its cell side.
 4. **Discover MetaDomains.** Keep patterns that are far more common in real cells than in gene-shuffled cells and that appear in both halves of the cells. The data set their number; the remaining patches are background (`meta-domain = -1`).
-5. **Annotate known structures.** Label a structure only when marker genes from at least two published studies support it in your data. See [Structure annotation](annotation.md).
+5. **Annotate known structures.** Label a structure only when marker genes from at least two published studies support it in your data and at least 50 measured genes are specific to it. See [Structure annotation](annotation.md).
 6. **Summarize each cell.** Report how much of its RNA lies in each structure and MetaDomain. See [Reading results](outputs.md).
 
 No subcellular gold label is used to train the representation or to find the MetaDomains.
@@ -36,7 +36,8 @@ No subcellular gold label is used to train the representation or to find the Met
        comes from the data; other MetaSpots are background (`meta-domain = -1`). **M6** pools MetaDomains into `adata2`.
     6. **Annotation** (`cellscoper/evidence_table.py`) labels known
        structures using a bundled 20-study RNA localization evidence table (`src/rna_localization_evidence.tsv`). Each study is
-       tested in the LENS decoder against expression-matched random gene sets. A structure needs support from at least two studies.
+       tested in the LENS decoder against expression-matched random gene sets. A structure needs support from at least two studies and
+       at least 50 measured genes specific to it.
        The threshold `evidence_axis_q` sets the initial label layers (`subcellular_label__<structure>`,
        which may overlap, as ER and Mitochondria do), and each cell's amount comes from the share of the structure's
        markers among its reference-gene transcripts. `subcellular_annotation` keeps one label per MetaSpot (lowest `q`), and held-out
