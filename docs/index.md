@@ -45,10 +45,12 @@ Discover subcellular domains from RNA positions, annotate known structures with 
 
 <div class="routes examples" markdown="1">
 
-[![Structures in 12 cells](example-cells.png) <br>**From RNA to structures →** <br>Follow 1,000 cells from raw coordinates to structures.](tutorial.ipynb)
+[![Structures in six lymph node cell types](example-xenium.png) <br>**From a Xenium folder to a result →** <br>Start here with your own data: filter, run, check, compare.](xenium.ipynb)
+
+[![Structures in 12 cells](example-cells.png) <br>**Inside a cell →** <br>See each output up close, down to single genes.](tutorial.ipynb)
 
 [![ER share per cell type](example-celltypes.png) <br>**Add to your single-cell analysis →** <br>Bring structures into Scanpy, Squidpy or Seurat.](single-cell.ipynb)
 
-[![ER share across a tumor section](example-section.png) <br>**From tissue to molecules →** <br>Zoom from 168,236 cells to single RNA molecules.](gallery.ipynb)
+[![ER share across a tumor section](example-section.png) <br>**Showcase: a whole section →** <br>Zoom from 168,236 cells to single RNA molecules.](gallery.ipynb)
 
 </div>

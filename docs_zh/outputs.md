@@ -39,19 +39,17 @@ spots.file.close()
 在 `cell_structure_features.parquet` 中，`transcript_share` 表示该细胞侧被分配给某结构的转录本比例。比较某个结构的含量时，请使用按该结构独立图层统计的 `layer_transcript_share`，并在转录本深度相近的细胞之间比较。
 
 !!! warning "比例为 0 可能表示“未通过检验”"
-    不在 `supported_structures` 中的结构仍会出现在表里，且所有细胞的比例都是 0。这表示数据不足以支持标注该结构，不能说明细胞里没有它。1,000 细胞示例中的 Nucleolus 和 Nuclear Pore 就是这种情况。作图或做检验前，请只保留通过检验的结构。
+    不在 `supported_structures` 中的结构仍会出现在表里，且所有细胞的比例都是 0。这表示数据不足以支持标注该结构，不能说明细胞里没有它。1,000 细胞示例中的 Nucleolus 和 Nuclear Pore 就是这种情况。`read_structures` 会自动去掉它们。
 
 ```python
-import json
-import pandas as pd
+from cellscoper import read_structures
 
-features = pd.read_parquet("sample_out/cell_structure_features.parquet")
-with open("sample_out/evidence_annotation_report.json") as handle:
-    supported = json.load(handle)["supported_structures"]
-
-structures = features[features["feature"].isin(supported)]
-print(structures.groupby(["feature", "in_nucleus"])["layer_transcript_share"].mean().round(3))
+structures = read_structures("sample_out")  # AnnData：细胞 × 得到支持的结构
+print(structures.var)                        # 每个结构的证据
+print(structures.to_df().median().round(3))  # 每个细胞的典型占比
 ```
+
+如果细胞在该结构所在的一侧少于 50 条转录本，数量不足以测量，值会记为缺失。[在真实数据上的用法](xenium.ipynb)。
 
 ### 细胞 × 结构表的各列含义 { #cell-structure-columns }
 
@@ -64,11 +62,23 @@ print(structures.groupby(["feature", "in_nucleus"])["layer_transcript_share"].me
 | `n_transcripts`、`n_metaspots` | 该细胞侧的转录本数和 MetaSpot 数。 | 按 RNA 深度匹配细胞。 |
 | `layer_transcript_share`、`layer_metaspot_share` | 该细胞侧落在该结构独立图层中的转录本或 MetaSpot 比例。图层可以重叠，各结构相加可能超过 1。MetaDomain 行为空。 | 比较某个结构的含量。 |
 | `transcript_share`、`metaspot_share` | 按唯一的最终标签或 MetaDomain 统计的同类比例。 | 比较 MetaDomain 的含量，或查看每个 MetaSpot 只计一次的组成。 |
-| `concentration` | 该特征的基因彼此靠近的程度，即 `pair_obs / pair_exp`。1 表示与细胞侧内打乱基因后相同，大于 1 表示聚集。转录本少于 20 条的细胞侧为空。 | 用 [`pooled_concentration`](single-cell.ipynb#pooled-concentration) 比较细胞群体的空间聚集程度；单个细胞的值噪声较大。 |
+| `concentration` | 该特征的基因彼此靠近的程度，即 `pair_obs / pair_exp`。1 表示与细胞侧内打乱基因后相同，大于 1 表示聚集。转录本少于 20 条的细胞侧为空。 | 用 [`pooled_concentration`](#pooled-concentration) 比较细胞群体的空间聚集程度；单个细胞的值噪声较大。 |
 | `pairs`、`pair_obs`、`pair_exp` | 相邻转录本对的数量、不同基因配对的加权和，以及打乱基因后的期望值。 | 合并多个细胞：`sum(pair_obs) / sum(pair_exp)`。 |
 | `reference_coverage` | 该细胞侧转录本中来自[参考证据表](annotation.md#reference)基因的比例。 | 比较细胞类型前先查看；覆盖率低时结构含量会被低估。 |
 
 `concentration` 由基因权重计算，未通过检验的结构也有数值，请同样先行排除。
+
+单个细胞的 `concentration` 噪声较大，请按分组合并计算：
+{: #pooled-concentration }
+
+```python
+import pandas as pd
+from cellscoper.cell_features import pooled_concentration
+
+features = pd.read_parquet("sample_out/cell_structure_features.parquet")
+cell_types = adata.obs["cell_type"]  # 你的分组，索引为细胞 ID
+pooled = pooled_concentration(features, cell_types)
+```
 
 ## 输出文件索引
 

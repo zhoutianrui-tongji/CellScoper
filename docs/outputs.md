@@ -39,19 +39,17 @@ Open `evidence_annotation_report.json`. Check `resolution.determinable` and `res
 In `cell_structure_features.parquet`, `transcript_share` measures the fraction of a cell side’s transcripts assigned to a label. To compare the amount of a structure, use `layer_transcript_share`, which counts the structure's own layer. Compare cells at matched RNA depth.
 
 !!! warning "A share of 0 can mean “not supported”"
-    Structures missing from `supported_structures` stay in the table with a share of 0 in every cell. This means that the data did not support labelling them; it says nothing about whether the cells contain them. In the 1,000-cell example this applies to Nucleolus and Nuclear Pore. Keep only supported structures before plotting or testing.
+    Structures missing from `supported_structures` stay in the table with a share of 0 in every cell. This means that the data did not support labelling them; it says nothing about whether the cells contain them. In the 1,000-cell example this applies to Nucleolus and Nuclear Pore. `read_structures` leaves them out.
 
 ```python
-import json
-import pandas as pd
+from cellscoper import read_structures
 
-features = pd.read_parquet("sample_out/cell_structure_features.parquet")
-with open("sample_out/evidence_annotation_report.json") as handle:
-    supported = json.load(handle)["supported_structures"]
-
-structures = features[features["feature"].isin(supported)]
-print(structures.groupby(["feature", "in_nucleus"])["layer_transcript_share"].mean().round(3))
+structures = read_structures("sample_out")  # AnnData: cells × supported structures
+print(structures.var)                        # evidence for each structure
+print(structures.to_df().median().round(3))  # typical share per cell
 ```
+
+In cells with fewer than 50 transcripts on the structure's side the value is missing: too few to measure. [See it used on real data](xenium.ipynb).
 
 ### Columns of the cell × structure table { #cell-structure-columns }
 
@@ -64,11 +62,23 @@ print(structures.groupby(["feature", "in_nucleus"])["layer_transcript_share"].me
 | `n_transcripts`, `n_metaspots` | Transcripts and MetaSpots on this cell side. | Match cells by RNA depth. |
 | `layer_transcript_share`, `layer_metaspot_share` | Share of the side's transcripts or MetaSpots in the structure's own layer. Layers may overlap, so shares can add up to more than 1. Empty for MetaDomains. | Compare the amount of a structure. |
 | `transcript_share`, `metaspot_share` | The same shares counted from the single final label or the MetaDomain. | Amounts of MetaDomains; composition in which each MetaSpot counts once. |
-| `concentration` | How closely the feature's genes sit together: `pair_obs / pair_exp`. 1 = as if genes were shuffled within the cell side; above 1 = clustered. Empty on sides with fewer than 20 transcripts. | Compare spatial clustering between groups of cells with [`pooled_concentration`](single-cell.ipynb#pooled-concentration); single cells are noisy. |
+| `concentration` | How closely the feature's genes sit together: `pair_obs / pair_exp`. 1 = as if genes were shuffled within the cell side; above 1 = clustered. Empty on sides with fewer than 20 transcripts. | Compare spatial clustering between groups of cells with [`pooled_concentration`](#pooled-concentration); single cells are noisy. |
 | `pairs`, `pair_obs`, `pair_exp` | Neighbouring transcript pairs, their weighted sum over pairs of different genes, and its expected value after shuffling. | Pool cells: `sum(pair_obs) / sum(pair_exp)`. |
 | `reference_coverage` | Share of the side's transcripts from genes in the [reference](annotation.md#reference). | Check it before comparing cell types; low coverage underestimates structure amounts. |
 
-`concentration` is computed from gene weights, so unsupported structures have values too. Leave them out as above.
+`concentration` is computed from gene weights, so unsupported structures have values too. Leave them out.
+
+Single cells are noisy, so pool `concentration` by group:
+{: #pooled-concentration }
+
+```python
+import pandas as pd
+from cellscoper.cell_features import pooled_concentration
+
+features = pd.read_parquet("sample_out/cell_structure_features.parquet")
+cell_types = adata.obs["cell_type"]  # your grouping, indexed by cell ID
+pooled = pooled_concentration(features, cell_types)
+```
 
 ## File index
 

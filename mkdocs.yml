@@ -40,9 +40,10 @@ nav:
       - Reading results: outputs.md
       - Running at scale: running.md
   - Examples:
-      - From RNA to structures: tutorial.ipynb
+      - From a Xenium folder to a result: xenium.ipynb
+      - Inside a cell: tutorial.ipynb
       - Add to your single-cell analysis: single-cell.ipynb
-      - From tissue to molecules: gallery.ipynb
+      - "Showcase: a whole section": gallery.ipynb
   - Reference:
       - Configuration: configuration.md
 hooks:

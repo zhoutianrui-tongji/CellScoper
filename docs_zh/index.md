@@ -45,10 +45,12 @@ title: CellScoper 中文文档
 
 <div class="routes examples" markdown="1">
 
-[![12 个细胞中的亚细胞结构](example-cells.png) <br>**从 RNA 到亚细胞结构 →** <br>跟着 1,000 个细胞，从原始坐标走到结构。](tutorial.ipynb)
+[![淋巴结六类细胞中的结构](example-xenium.png) <br>**从 Xenium 文件夹到结果 →** <br>分析自己的数据从这里开始：过滤、运行、检查、比较。](xenium.ipynb)
 
-[![各细胞类型的 ER 份额](example-celltypes.png) <br>**接入单细胞空间分析 →** <br>把结构接回 Scanpy、Squidpy 或 Seurat。](single-cell.ipynb)
+[![12 个细胞中的亚细胞结构](example-cells.png) <br>**看看一个细胞的内部 →** <br>近距离看每项输出，直到单个基因。](tutorial.ipynb)
 
-[![整张肿瘤切片的 ER 份额](example-section.png) <br>**从组织到单个分子 →** <br>从 168,236 个细胞放大到单个 RNA 分子。](gallery.ipynb)
+[![各细胞类型的 ER 份额](example-celltypes.png) <br>**接入单细胞分析 →** <br>把结构接回 Scanpy、Squidpy 或 Seurat。](single-cell.ipynb)
+
+[![整张肿瘤切片的 ER 份额](example-section.png) <br>**成果展示：整张切片 →** <br>从 168,236 个细胞放大到单个 RNA 分子。](gallery.ipynb)
 
 </div>

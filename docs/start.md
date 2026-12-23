@@ -48,7 +48,7 @@ cd CellScoper
     The 1,000-cell example (2.8 million transcripts) takes about 5 minutes on an NVIDIA RTX 3090 (24 GB). The 32-cell notebook check takes about 1 minute on CPU.
 
 !!! tip "Example data and GPU check"
-    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, set `quick = True` in the notebook [From RNA to structures](tutorial.ipynb). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Minimum versions are listed in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). See [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt) for a tested environment.
+    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, set `quick = True` in the notebook [See what CellScoper finds in a cell](tutorial.ipynb). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Minimum versions are listed in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). See [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt) for a tested environment.
 
 ## Check the run
 
@@ -67,4 +67,4 @@ Once finished, open `sample_out/OUTPUT_GUIDE.md` to review cell and transcript t
 ??? question "All MetaSpots have `meta-domain = -1`"
     Very small or shallow subsets may not pass split-half reproducibility. Try a larger tissue region or cells with higher transcript depth.
 
-[Read the results →](outputs.md){ .md-button .md-button--primary }
+[Run your own Xenium data →](xenium.ipynb){ .md-button .md-button--primary } [Read the results →](outputs.md){ .md-button }

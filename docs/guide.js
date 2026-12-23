@@ -56,23 +56,26 @@
   }
 
   // Notebook pages: show the first lines of long code cells and unfold the rest on request, so figures stay close together.
+  // A cell tagged "fold" shows only the button: plotting code that readers do not need to follow.
   function foldLongCode() {
     const zh = document.documentElement.lang.startsWith("zh");
-    document.querySelectorAll(".jupyter-wrapper .jp-Cell-inputWrapper").forEach(function (input) {
+    document.querySelectorAll(".jupyter-wrapper .jp-CodeCell .jp-Cell-inputWrapper").forEach(function (input) {
       const code = input.querySelector("pre");
       const lines = code ? code.textContent.trimEnd().split("\n").length : 0;
-      if (lines <= 12 || input.querySelector(".cs-code-toggle")) {
+      const hidden = input.closest(".celltag_fold") !== null;
+      if ((lines <= 15 && !hidden) || input.querySelector(".cs-code-toggle")) {
         return;
       }
       const button = document.createElement("button");
       button.type = "button";
       button.className = "cs-code-toggle";
       function setFolded(folded) {
-        input.classList.toggle("cs-code-folded", folded);
+        input.classList.toggle(hidden ? "cs-code-hidden" : "cs-code-folded", folded);
         button.setAttribute("aria-expanded", String(!folded));
-        button.textContent = folded ? (zh ? `展开全部代码（${lines} 行）` : `Show all ${lines} lines`) : (zh ? "收起代码" : "Show less");
+        const show = hidden ? (zh ? `显示代码（${lines} 行）` : `Show the code (${lines} lines)`) : (zh ? `展开全部代码（${lines} 行）` : `Show all ${lines} lines`);
+        button.textContent = folded ? show : (zh ? "收起代码" : "Show less");
       }
-      button.addEventListener("click", () => setFolded(!input.classList.contains("cs-code-folded")));
+      button.addEventListener("click", () => setFolded(button.getAttribute("aria-expanded") === "true"));
       setFolded(true);
       input.querySelector(".jp-InputArea-editor").appendChild(button);
     });
