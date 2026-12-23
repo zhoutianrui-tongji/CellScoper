@@ -3,7 +3,7 @@
 | Notebook | What it shows | Needs |
 | --- | --- | --- |
 | [xenium.ipynb](xenium.ipynb) | **Start here with your own data:** from a Xenium folder to a checked result | the example folder `xenium/` |
-| [discovery.ipynb](discovery.ipynb) | Every output up close, in 1,000 breast cancer cells | `plotly` |
+| [discovery.ipynb](discovery.ipynb) | Every output up close, and what CellScoper finds without reference genes, in 1,000 breast cancer cells | `plotly` |
 | [single_cell.ipynb](single_cell.ipynb) | Structures added to a Scanpy, Squidpy or Seurat analysis | the run from `discovery.ipynb`, `scanpy`, `igraph`, `squidpy` 1.8.2 or later |
 | [whole_section.ipynb](whole_section.ipynb) | Showcase: from a whole section to single molecules | a [whole-section run](https://zhoutianrui-tongji.github.io/CellScoper/running/), `plotly` |
 

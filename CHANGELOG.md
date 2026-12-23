@@ -5,6 +5,16 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+- Examples: a new figure compares the MetaDomains, which use no reference genes, with the structure labels, in the 1,000
+  cells and in the whole section. Shares of single genes are shown next to the share of all genes, and `WSB1` is an
+  example of a gene whose location differs between cell types.
+- Menu entries and page titles of the examples match, their figures have text descriptions, and the same cell type has
+  the same color in both cell type comparisons.
+
+### Fixed
+- The Xenium example said that only the order of the top three cell types depends on the depth window. It is the top four.
+
 ## [1.3.2] - 2026-12-23
 
 Labels and tables are the same as in 1.3.1 for the same input and configuration. Resuming an output directory of 1.3.1
