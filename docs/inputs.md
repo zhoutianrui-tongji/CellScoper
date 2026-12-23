@@ -3,9 +3,12 @@
 CellScoper expects three primary tabular inputs (CSV or Parquet, auto-detected), with fixed required columns as below.
 
 !!! tip "10x Xenium compatibility"
-    10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. [Filter the transcript table](#filter-transcripts) before the run, and see [how several nuclei in one cell are handled](#nucleus-boundaries). For CosMx or custom segmentations, rename the columns to match the schema below.
+    10x Xenium exports (`transcripts.parquet`, `cell_boundaries.parquet`, and `nucleus_boundaries.parquet`) match these column names directly. [Filter the transcript table](#filter-transcripts) before the run, and see [how several nuclei in one cell are handled](#nucleus-boundaries). For other segmentations, rename the columns to match the schema below.
 
     [Worked example: from a Xenium folder to a result →](xenium.ipynb)
+
+!!! tip "CosMx"
+    CosMx exports hold the nuclei as label images. [Convert the export into the three tables](#cosmx) first.
 
 !!! tip "Already have a Scanpy or Seurat object?"
     [Run CellScoper on the same cells and bring the structures back](single-cell.ipynb).
@@ -23,6 +26,13 @@ C001,102.3,55.8,ACTB
 C001,98.1,60.2,GAPDH
 C002,210.0,120.5,TUBB
 ```
+
+### Gene names and species { #gene-names }
+
+`feature_name` should hold gene symbols such as `ACTB`. Convert Ensembl IDs to symbols first, because the [reference](annotation.md#reference) for structure labels uses human gene symbols. Upper and lower case are treated alike, and earlier HGNC symbols and aliases are recognized.
+
+??? note "Mouse and other species"
+    Mouse genes are matched to the reference by the same symbol (`Actb` → `ACTB`). In a mouse brain panel of 2,704 genes, 49% are found in the reference, close to the two human examples (49% and 52%). Genes with a different symbol in mouse are not used as markers. The examples in this documentation are human tissue, so check on your own data that a structure passes the [held-out check](outputs.md#which-labels-have-support) before you use its label. MetaDomains do not use the reference.
 
 ### Filter transcripts { #filter-transcripts }
 
@@ -98,6 +108,73 @@ C002,225.0,105.0
 C002,225.0,125.0
 C002,205.0,125.0
 ```
+
+## Prepare CosMx data { #cosmx }
+
+You need two parts of the export: the flat files (`*tx_file.csv` and `*polygons.csv`, also as `.gz`), and the images `CellLabels_F*.tif` and `CompartmentLabels_F*.tif`. In AtoMx, the images belong to the raw files, in the folder `CellStatsDir`. Put both under one folder. The code finds them by name and writes the three input tables.
+
+```bash
+python -m pip install scikit-image tifffile
+```
+
+```python
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow.dataset as ds
+import tifffile
+from skimage.measure import find_contours, regionprops
+
+folder = Path("cosmx")  # change: folder with the flat files and the label images
+fovs = [59]             # change: start with one or two fields of view
+um = 0.12028            # µm per pixel
+slide = ["x_global_px", "y_global_px"]
+
+def read(pattern, columns):
+    table = ds.dataset(next(folder.rglob(pattern)), format="csv")
+    return table.to_table(columns, filter=ds.field("fov").isin(fovs)).to_pandas()
+
+def save(data, x, y, file):
+    out = pd.DataFrame({"cell_id": data.cell, x: data.x_global_px * um, y: data.y_global_px * um})
+    if "target" in data:
+        out["feature_name"] = data.target
+    out.to_parquet(file, index=False)
+    print(f"{file}: {len(out):,} rows, {out.cell_id.nunique():,} cells")
+
+# Transcripts: assigned to a cell, without control probes
+local_px = ["x_local_px", "y_local_px"]
+rna = read("*tx_file.csv*", ["fov", "cell", "cell_ID", "target", *local_px, *slide])
+probes = ("Negative", "NegPrb", "SystemControl", "FalseCode")
+rna = rna[(rna.cell_ID > 0) & ~rna.target.str.startswith(probes)]
+
+# Nucleus outlines: trace the nuclear pixels of each cell in its field of view,
+# then move them to slide coordinates
+nuclei = []
+for fov, spots in rna.groupby("fov"):
+    label = tifffile.imread(next(folder.rglob(f"CellLabels_F{fov:03d}.tif")))
+    compartment = tifffile.imread(next(folder.rglob(f"CompartmentLabels_F{fov:03d}.tif")))
+    local = np.c_[spots[local_px], np.ones(len(spots))]
+    to_slide = np.linalg.lstsq(local, spots[slide], rcond=None)[0]
+    cell = spots.drop_duplicates("cell_ID").set_index("cell_ID").cell
+    for region in regionprops(label * (compartment == 1)):  # 1 = nuclear
+        if region.label in cell.index:
+            mask = np.pad(region.image, 1).astype(float)
+            row, col = max(find_contours(mask, 0.5), key=len).T - 1
+            pixels = np.c_[col + region.bbox[1], row + region.bbox[0], np.ones(len(row))]
+            outline = pd.DataFrame(pixels @ to_slide, columns=slide)
+            nuclei.append(outline.assign(cell=cell[region.label]))
+
+save(rna, "x_location", "y_location", "transcripts.parquet")
+save(read("*polygons.csv*", ["cell", *slide]), "vertex_x", "vertex_y", "cell_boundaries.parquet")
+save(pd.concat(nuclei), "vertex_x", "vertex_y", "nucleus_boundaries.parquet")
+```
+
+Then pass `transcripts.parquet`, `cell_boundaries.parquet` and `nucleus_boundaries.parquet` to the [`cellscoper` command](start.md#install-cellscoper).
+
+- **Tried on public data**: one field of view of the [human pancreas dataset](https://smi-public.objects.liquidweb.services/cosmx-wtx/Pancreas-CosMx-ReadMe.html) gives 3.2 million transcripts in 2,800 cells, 2,712 of them with a nucleus, in under half a minute. Inside or outside the traced nucleus agrees with the `CellComp` column of the export for more than 99.9% of the transcripts. A default run on these tables labels Nuclear Speckle and Mitochondria, and both pass the held-out check.
+- **Pixel size**: 0.12028 µm is the value in the ReadMe of that dataset. Check it in yours.
+- **Depth**: `z` is a slice number without a physical unit, so the code leaves it out and the run uses x and y.
 
 ## Before you run
 

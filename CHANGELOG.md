@@ -5,6 +5,14 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Added
+- Documentation: how to convert a CosMx export into the three input tables, a page with all command options and the
+  functions for results, how gene names of mouse and other species are matched, and how to install a fixed version.
+
+### Fixed
+- The search on the Chinese documentation site finds Chinese words.
+- LENS training no longer prints a PyTorch warning about converting a tensor to a scalar.
+
 ## [1.3.0] - 2026-12-23
 
 Labels and tables are the same as in 1.2.0 for the same input and configuration. Resuming an output directory of an

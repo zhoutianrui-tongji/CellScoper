@@ -5,7 +5,7 @@
   </picture>
 </h1>
 
-[![Release](https://img.shields.io/github/v/release/zhoutianrui-tongji/CellScoper)](https://github.com/zhoutianrui-tongji/CellScoper/releases) [![License](https://img.shields.io/badge/license-MIT-0D9488)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%2B-1D4ED8)](pyproject.toml)
+[![Release](https://img.shields.io/github/v/release/zhoutianrui-tongji/CellScoper)](https://github.com/zhoutianrui-tongji/CellScoper/releases) [![License](https://img.shields.io/badge/license-MIT-0D9488)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%E2%80%933.14-1D4ED8)](pyproject.toml)
 
 [Documentation](https://zhoutianrui-tongji.github.io/CellScoper/) · [中文文档](https://zhoutianrui-tongji.github.io/CellScoper/zh/) · [Installation](https://zhoutianrui-tongji.github.io/CellScoper/start/) · [Gallery](https://zhoutianrui-tongji.github.io/CellScoper/gallery/) · [Results](https://zhoutianrui-tongji.github.io/CellScoper/outputs/) · [Citation](CITATION.cff)
 
@@ -27,6 +27,7 @@ For installation instructions, whole-section examples and a complete usage guide
 - [Explore the workflow](https://zhoutianrui-tongji.github.io/CellScoper/workflow/) from MetaSpots to validated structure labels.
 - **Have your own data? Start with [From a Xenium folder to a result](https://zhoutianrui-tongji.github.io/CellScoper/xenium/)**: filter, run, check what you can trust, and compare cell types.
 - More examples: [look inside a cell](https://zhoutianrui-tongji.github.io/CellScoper/tutorial/), [add structures to a Scanpy, Squidpy or Seurat analysis](https://zhoutianrui-tongji.github.io/CellScoper/single-cell/) and [zoom from a whole section of 168,236 cells to single molecules](https://zhoutianrui-tongji.github.io/CellScoper/gallery/).
+- [Prepare Xenium or CosMx files](https://zhoutianrui-tongji.github.io/CellScoper/inputs/), and look up [commands and functions](https://zhoutianrui-tongji.github.io/CellScoper/reference/).
 - [Configure a run](https://zhoutianrui-tongji.github.io/CellScoper/configuration/) or [resume a large analysis](https://zhoutianrui-tongji.github.io/CellScoper/running/).
 
 ## Quick start

@@ -39,4 +39,4 @@ The evidence table holds one row per gene, structure, study and assay (20 studie
 | Nucleolus | Fazal 2019 (APEX-seq), Engel 2022 (Halo-seq), Knutson 2025 (μMap-seq), Barutcu 2022 (APEX2-seq), Ahola 2026 (Halo-seq) |
 | Nuclear Pore | Fazal 2019 (APEX-seq) |
 
-Nuclear Pore has a single study and cannot pass the two-study gate. When at least four `MT-*` genes are measured, they are added to the Mitochondria markers. Panel genes named by a previous HGNC symbol or an alias are matched through `src/hgnc_symbol_map.tsv` (`cellscoper/gene_symbols.py`). `annotation.reference_exclude_genes_file` holds genes out of the reference (plain text, one gene symbol per line).
+Nuclear Pore has a single study and cannot pass the two-study gate. When at least four `MT-*` genes are measured, they are added to the Mitochondria markers. Symbols are human; see [gene names and species](inputs.md#gene-names). Panel genes named by a previous HGNC symbol or an alias are matched through `src/hgnc_symbol_map.tsv` (`cellscoper/gene_symbols.py`). `annotation.reference_exclude_genes_file` holds genes out of the reference (plain text, one gene symbol per line).

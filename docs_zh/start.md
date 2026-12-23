@@ -1,8 +1,8 @@
 # 安装与快速开始
 
-CellScoper 建议在 Linux、Conda 与 Python 3.9 及以上环境中运行。LENS 表示学习推荐配备 NVIDIA CUDA GPU（尤其是大样本运行）；参考全切片基准测试在 Rocky Linux 9.4 与 24 GB 显存 GPU 上完成。
+CellScoper 建议在 Linux、Conda 与 Python 3.9 至 3.14 环境中运行。LENS 表示学习推荐配备 NVIDIA CUDA GPU（尤其是大样本运行）；参考全切片基准测试在 Rocky Linux 9.4 与 24 GB 显存 GPU 上完成。
 
-## 安装与运行
+## 安装与运行 { #install-cellscoper }
 
 在终端下载仓库，进入根目录后选择一种安装方式。
 
@@ -43,6 +43,15 @@ cd CellScoper
       --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
       --out-dir sample_out
     ```
+
+??? note "安装固定版本"
+    如需用同一版本重复分析，可以按标签安装某个[发布版本](https://github.com/zhoutianrui-tongji/CellScoper/releases)。这种方式只安装程序，不含示例数据：
+
+    ```bash
+    python -m pip install "git+https://github.com/zhoutianrui-tongji/CellScoper.git@v1.3.0"
+    ```
+
+    `cellscoper --version` 显示已安装的版本，`run_manifest.json` 记录每次运行所用的版本。
 
 !!! info "预计耗时"
     1,000 细胞示例（280 万条转录本）在 NVIDIA RTX 3090（24 GB）上约需 5 分钟；32 细胞的 Notebook 校验用 CPU 约需 1 分钟。

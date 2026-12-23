@@ -1,6 +1,6 @@
 # Installation & quickstart
 
-Use Linux with Conda and Python 3.9 or newer. A CUDA GPU is recommended for LENS, especially for large samples. Reference whole-section benchmarks ran on Rocky Linux 9.4 with a 24 GB GPU.
+Use Linux with Conda and Python 3.9 to 3.14. A CUDA GPU is recommended for LENS, especially for large samples. Reference whole-section benchmarks ran on Rocky Linux 9.4 with a 24 GB GPU.
 
 ## Install and run { #install-cellscoper }
 
@@ -43,6 +43,15 @@ cd CellScoper
       --nucleus-boundaries examples/atera/nucleus_boundaries.parquet \
       --out-dir sample_out
     ```
+
+??? note "Install a fixed version"
+    To repeat an analysis with the same version, install a [release](https://github.com/zhoutianrui-tongji/CellScoper/releases) by its tag. This installs the program without the example data:
+
+    ```bash
+    python -m pip install "git+https://github.com/zhoutianrui-tongji/CellScoper.git@v1.3.0"
+    ```
+
+    `cellscoper --version` prints the installed version, and `run_manifest.json` records the version of each run.
 
 !!! info "Expected run time"
     The 1,000-cell example (2.8 million transcripts) takes about 5 minutes on an NVIDIA RTX 3090 (24 GB). The 32-cell notebook check takes about 1 minute on CPU.
