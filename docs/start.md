@@ -48,7 +48,7 @@ cd CellScoper
     To repeat an analysis with the same version, install a [release](https://github.com/zhoutianrui-tongji/CellScoper/releases) by its tag. This installs the program without the example data:
 
     ```bash
-    python -m pip install "git+https://github.com/zhoutianrui-tongji/CellScoper.git@v1.3.1"
+    python -m pip install "git+https://github.com/zhoutianrui-tongji/CellScoper.git@v1.3.2"
     ```
 
     `cellscoper --version` prints the installed version, and `run_manifest.json` records the version of each run.

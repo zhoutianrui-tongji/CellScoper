@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-23
+
+Labels and tables are the same as in 1.3.1 for the same input and configuration. Resuming an output directory of 1.3.1
+starts from the first stage and redraws the figures in the new colors.
+
 ### Changed
 - The page that zooms into one cell shows a cell in which all four structures are easy to see, and says that it was picked.
 - `plot_cell`, the diagnostic figures, the examples and the documentation share one set of colors, the same as in the
