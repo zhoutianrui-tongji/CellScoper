@@ -25,6 +25,7 @@ import numpy as np
 import pandas as pd
 import scipy.sparse as sp
 
+from .input_checks import check_reference_genes
 from .keys import COMPACT_STRING_COLS, LENS_REP, METASPOT_COL, METASPOT_LOCAL_COL
 from .runtime import _preferred_n_jobs, _replace_obs_columns
 from .transcript_store import MISSING_FLAG, TranscriptStore, partition_input, raw_directory, read_raw
@@ -707,6 +708,8 @@ def run_sharded(spatial_path: str, cell_path: str, nucleus_path: str, out_dir: s
     say("Sharded run · splitting the input")
     part = steps.run("partition", lambda: partition_input(
         spatial_path, cell_path, nucleus_path, work, max_transcripts=limit))
+    if annotate:
+        check_reference_genes(part["genes"], annotation_config)
     store = TranscriptStore(work, len(part["bounds"]) - 1)
     log.info("Sharded run | transcripts=%d | cells=%d | shards=%d", part["n_input"], len(part["cell_names"]), store.n_shards)
 

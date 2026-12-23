@@ -8,10 +8,14 @@ All notable changes to this project are documented in this file. The format is b
 ### Added
 - Documentation: how to convert a CosMx export into the three input tables, a page with all command options and the
   functions for results, how gene names of mouse and other species are matched, and how to install a fixed version.
+- Input checks right after the tables are read. A run stops with an explanation when the tables have no cell ID in common,
+  when an outline table uses another unit or has x and y swapped, or when no gene is in the reference for structure labels.
+  The log says how many cells are kept and how many lack an outline. Results of correct inputs are unchanged.
 
 ### Fixed
 - The search on the Chinese documentation site finds Chinese words.
 - LENS training no longer prints a PyTorch warning about converting a tensor to a scalar.
+- A run no longer fails while writing the cell × structure table when no structure has marker genes in the panel.
 
 ## [1.3.0] - 2026-12-23
 

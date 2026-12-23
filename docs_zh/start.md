@@ -70,8 +70,17 @@ cd CellScoper
 ??? question "PyTorch 仅使用 CPU（`torch.cuda.is_available()` 返回 `False`）"
     请在 `cellscoper-env` 中按本机驱动版本重新安装对应 CUDA 版本的 [PyTorch](https://pytorch.org/get-started/locally/)。
 
-??? question "预处理后剩余细胞数为 0"
-    检查三张表的 `cell_id` 是否完全一致——留意字符串与整数类型差异、前导零和样本后缀。
+??? question "报错 `No cell_id is present in all three tables`"
+    三张表没有共同的细胞编号。报错会列出每张表的编号示例，请改成完全一致：留意样本前缀或后缀、前导零，以及被存成小数的编号（`12.0` 与 `12`）。
+
+??? question "报错 `... do not share the coordinate system of the transcripts`"
+    轮廓与转录本的坐标对不上。报错会列出同一个细胞的转录本和轮廓各自的位置。如果数值相差固定倍数，说明有的表用像素、有的表用 µm，请统一换算成 [µm](inputs.md)；如果 x 和 y 正好互换，请交换那张表的两列。
+
+??? question "报错 `None of the ... measured genes is in the reference for structure labels`"
+    没有一个基因能在参考证据库中找到，通常是因为 `feature_name` 填的是 Ensembl 编号，请[换成基因符号](inputs.md#gene-names)。如果只需要 MetaDomain、不需要结构标签，可在 `--config` 文件中设置 `annotation.enable: false`。
+
+??? question "结果中的细胞比预期少"
+    每个细胞都需要有转录本、细胞轮廓和细胞核轮廓。日志中的 `Cells kept` 一行会写明保留了多少细胞，以及多少细胞缺少轮廓。
 
 ??? question "所有 MetaSpot 的 `meta-domain` 均为 `-1`"
     样本过小或转录本过浅时可能无法通过双半细胞重复性检验，建议改用更大的组织区域或深度更高的细胞集合。
