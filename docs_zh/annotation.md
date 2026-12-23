@@ -39,4 +39,4 @@ CellScoper 只在数据支持时才标注某个结构：先用已发表 RNA 定�
 | Nucleolus | Fazal 2019 (APEX-seq), Engel 2022 (Halo-seq), Knutson 2025 (μMap-seq), Barutcu 2022 (APEX2-seq), Ahola 2026 (Halo-seq) |
 | Nuclear Pore | Fazal 2019 (APEX-seq) |
 
-Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 4 个 `MT-*` 基因时，它们会加入 Mitochondria 标志基因。面板中以 HGNC 旧称或别名命名的基因通过 `src/hgnc_symbol_map.tsv`（`cellscoper/gene_symbols.py`）匹配。`annotation.reference_exclude_genes_file` 用于从参考中排除特定基因（纯文本，每行一个基因名）。
+Nuclear Pore 只有一项研究，无法通过两项研究门控。测到至少 4 个 `MT-*` 基因时，它们会加入 Mitochondria 标志基因。参考使用人类基因符号，见[基因名与物种](inputs.md#gene-names)。面板中以 HGNC 旧称或别名命名的基因通过 `src/hgnc_symbol_map.tsv`（`cellscoper/gene_symbols.py`）匹配。`annotation.reference_exclude_genes_file` 用于从参考中排除特定基因（纯文本，每行一个基因名）。

@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.11'
-      - run: pip install mkdocs==1.6.1 mkdocs-material==9.6.22 mkdocs-jupyter==0.26.3
+      - run: pip install mkdocs==1.6.1 mkdocs-material==9.6.22 mkdocs-jupyter==0.26.3 jieba==0.42.1  # jieba: Chinese search
       - run: mkdocs build --strict
       - run: mkdocs build -f mkdocs.zh.yml --strict
       - uses: actions/upload-pages-artifact@v5

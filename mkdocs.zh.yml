@@ -47,6 +47,7 @@ nav:
       - 接入单细胞分析: single-cell.ipynb
       - 成果展示：整张切片: gallery.ipynb
   - 参考手册:
+      - 命令与函数: reference.md
       - 参数配置: configuration.md
 hooks:
   - scripts/notebook_heading_ids.py

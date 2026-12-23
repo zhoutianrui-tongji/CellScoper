@@ -499,7 +499,7 @@ def fit_lens(tokens, *, spot_cell, spot_key, n_cells: int, C: csr_matrix, E0: np
             nll.backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
-            run.append(float(nll))
+            run.append(float(nll.detach()))
             tr_n_tot += tr_n
             tr_g_tot += float(tr_gain) * tr_n
         gain = evaluate()

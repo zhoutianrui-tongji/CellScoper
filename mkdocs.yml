@@ -45,6 +45,7 @@ nav:
       - Add to your single-cell analysis: single-cell.ipynb
       - "Showcase: a whole section": gallery.ipynb
   - Reference:
+      - Commands & functions: reference.md
       - Configuration: configuration.md
 hooks:
   - scripts/notebook_heading_ids.py
