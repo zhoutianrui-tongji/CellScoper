@@ -5,6 +5,12 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+### Changed
+- The page that zooms into one cell shows a cell in which all four structures are easy to see, and says that it was picked.
+
+### Fixed
+- The gene lookup at the end of that page uses `XBP1`. `MALAT1` is not in the example data.
+
 ## [1.3.1] - 2026-12-23
 
 Labels and tables are the same as in 1.3.0 for the same input and configuration. Resuming an output directory of an
