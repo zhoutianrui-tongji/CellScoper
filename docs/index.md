@@ -47,7 +47,7 @@ Discover subcellular domains from RNA positions, annotate known structures with 
 
 [![Structures in six lymph node cell types](example-xenium.png) <br>**From a Xenium folder to a result →** <br>Start here with your own data: filter, run, check, compare.](xenium.ipynb)
 
-[![Structures in 12 cells](example-cells.png) <br>**Inside a cell →** <br>See each output up close, down to single genes.](tutorial.ipynb)
+[![Structures in 12 cells](example-cells.png) <br>**Inside a cell →** <br>See what it finds without reference genes, down to single genes.](tutorial.ipynb)
 
 [![ER share per cell type](example-celltypes.png) <br>**Add to your single-cell analysis →** <br>Bring structures into Scanpy, Squidpy or Seurat.](single-cell.ipynb)
 

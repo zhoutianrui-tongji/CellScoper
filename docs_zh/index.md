@@ -47,7 +47,7 @@ title: CellScoper 中文文档
 
 [![淋巴结六类细胞中的结构](example-xenium.png) <br>**从 Xenium 文件夹到结果 →** <br>分析自己的数据从这里开始：过滤、运行、检查、比较。](xenium.ipynb)
 
-[![12 个细胞中的亚细胞结构](example-cells.png) <br>**看看一个细胞的内部 →** <br>近距离看每项输出，直到单个基因。](tutorial.ipynb)
+[![12 个细胞中的亚细胞结构](example-cells.png) <br>**看看一个细胞的内部 →** <br>看看不用参考基因能发现什么，直到单个基因。](tutorial.ipynb)
 
 [![各细胞类型的 ER 份额](example-celltypes.png) <br>**接入单细胞分析 →** <br>把结构接回 Scanpy、Squidpy 或 Seurat。](single-cell.ipynb)
 
