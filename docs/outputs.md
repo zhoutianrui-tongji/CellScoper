@@ -42,7 +42,7 @@ In `cell_structure_features.parquet`, `transcript_share` measures the fraction o
     Structures missing from `supported_structures` stay in the table with a share of 0 in every cell. This means that the data did not support labelling them; it says nothing about whether the cells contain them. In the 1,000-cell example this applies to Nucleolus and Nuclear Pore. `read_structures` leaves them out.
 
 ```python
-from cellscoper import read_structures
+from cellscoper import read_structures  # CellScoper 1.3.0 or later
 
 structures = read_structures("sample_out")  # AnnData: cells × supported structures
 print(structures.var)                        # evidence for each structure

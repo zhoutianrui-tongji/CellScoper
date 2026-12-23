@@ -42,7 +42,7 @@ spots.file.close()
     不在 `supported_structures` 中的结构仍会出现在表里，且所有细胞的比例都是 0。这表示数据不足以支持标注该结构，不能说明细胞里没有它。1,000 细胞示例中的 Nucleolus 和 Nuclear Pore 就是这种情况。`read_structures` 会自动去掉它们。
 
 ```python
-from cellscoper import read_structures
+from cellscoper import read_structures  # CellScoper 1.3.0 或更高版本
 
 structures = read_structures("sample_out")  # AnnData：细胞 × 得到支持的结构
 print(structures.var)                        # 每个结构的证据

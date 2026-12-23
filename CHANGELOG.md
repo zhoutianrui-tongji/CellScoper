@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
+Labels and tables are the same as in 1.2.0 for the same input and configuration. Resuming an output directory of an
+earlier version reruns all stages, because checkpoints are tied to the source files.
+
 ### Added
 - `cellscoper.read_structures(out_dir)` returns the supported structures as an AnnData of cells × structures, with the
   evidence for each structure in `var`. Cells with fewer than 50 transcripts on the structure's side are missing (NaN).
@@ -16,6 +21,8 @@ All notable changes to this project are documented in this file. The format is b
 ### Changed
 - The other example notebooks are shorter and say for each result what to look for, what it shows and what to check. The
   whole-section page is a showcase with its code folded.
+- The input page covers Xenium output from before version 3.0 and cells with several nuclei. The results page explains the
+  `validated` flag.
 
 ### Fixed
 - Diagnostic figures draw the nucleus outline that decides which transcripts are nuclear. For cells with several nuclei
