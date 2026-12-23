@@ -17,7 +17,18 @@ import pyarrow.dataset as ds
 
 from .evidence_annotation import AMOUNT_MIN_TRANSCRIPTS
 from .io import _is_parquet, read_boundaries
-from .run_figures import INK, STRUCTURE_COLOURS, _DOMAIN_COLOURS, _colour, _outline_xy
+from .run_figures import (
+    BACKGROUND_COLOUR,
+    CELL_FILL,
+    DOMAIN_COLOURS,
+    INK,
+    METASPOT_COLOURS,
+    MUTED,
+    NUCLEUS_FILL,
+    STRUCTURE_COLOURS,
+    _colour,
+    _outline_xy,
+)
 
 PathLike = Union[str, Path]
 _BACKGROUND = "Background"
@@ -107,16 +118,13 @@ def _view(points: pd.DataFrame, color: str) -> Tuple[pd.Series, dict]:
     if color == "rna":
         return pd.Series("RNA", index=points.index), {"RNA": INK}
     if color == "metaspot":
-        import matplotlib
-
-        codes = pd.factorize(points["metaspot"])[0] % 20
-        palette = matplotlib.colormaps["tab20"].colors
-        return pd.Series(codes, index=points.index).astype(str), {str(k): matplotlib.colors.to_hex(palette[k]) for k in range(20)}
+        codes = pd.factorize(points["metaspot"])[0] % len(METASPOT_COLOURS)
+        return pd.Series(codes, index=points.index).astype(str), {str(k): shade for k, shade in enumerate(METASPOT_COLOURS)}
     if color == "metadomain":
         number = points["meta-domain"].astype(int)
         labels = ("MD" + number.astype(str)).where(number >= 0, _BACKGROUND)
-        colors = {_BACKGROUND: STRUCTURE_COLOURS["Cytosol"]}
-        colors.update({f"MD{k}": _DOMAIN_COLOURS[k % len(_DOMAIN_COLOURS)] for k in sorted(number[number >= 0].unique())})
+        colors = {_BACKGROUND: BACKGROUND_COLOUR}
+        colors.update({f"MD{k}": DOMAIN_COLOURS[k % len(DOMAIN_COLOURS)] for k in sorted(number[number >= 0].unique())})
         return labels, colors
     if "subcellular_annotation" not in points:
         raise ValueError("This run has no structure labels (annotation.enable: false); use color='metadomain'")
@@ -129,7 +137,7 @@ def _view(points: pd.DataFrame, color: str) -> Tuple[pd.Series, dict]:
 def plot_cell(out_dir: PathLike, cell_id: str, color: str = "structure", *, gene: Optional[str] = None, ax=None,
               size: float = 3, interactive: bool = False, cell_boundaries: Optional[PathLike] = None,
               nucleus_boundaries: Optional[PathLike] = None):
-    """Draw every transcript of one cell with its cell (solid) and nucleus (dotted) outline.
+    """Draw every transcript of one cell inside the outlines of its cell and nucleus (shaded).
 
     ``color``: ``"structure"``, ``"metadomain"``, ``"metaspot"`` or ``"rna"``. ``gene`` rings the molecules of one gene.
     The outlines are read from the input files recorded in the run; pass ``cell_boundaries`` and ``nucleus_boundaries``
@@ -151,8 +159,8 @@ def plot_cell(out_dir: PathLike, cell_id: str, color: str = "structure", *, gene
     if gene and ringed.empty:
         raise ValueError(f"Cell {cell_id!r} has no {gene} transcripts")
     outlines = [
-        (_outline(cell_boundaries, manifest["inputs"]["cell_boundaries"]["path"], cell_id, nucleus=False), "solid"),
-        (_outline(nucleus_boundaries, manifest["inputs"]["nucleus_boundaries"]["path"], cell_id, nucleus=True), "dotted"),
+        (_outline(cell_boundaries, manifest["inputs"]["cell_boundaries"]["path"], cell_id, nucleus=False), CELL_FILL, INK, 1.0),
+        (_outline(nucleus_boundaries, manifest["inputs"]["nucleus_boundaries"]["path"], cell_id, nucleus=True), NUCLEUS_FILL, MUTED, 0.8),
     ]
     if interactive:
         return _interactive_cell(points, ringed, gene, outlines, color)
@@ -161,15 +169,17 @@ def plot_cell(out_dir: PathLike, cell_id: str, color: str = "structure", *, gene
 
     if ax is None:
         _, ax = plt.subplots(figsize=(4.5, 4.5))
+    outlines = [entry for entry in outlines if entry[0] is not None]
+    for outline, fill, _, _ in outlines:
+        ax.fill(*outline, facecolor=fill, lw=0)
     labels, colors = _view(points, color)
     for name, shade in colors.items():
         group = points[labels == name]
         if len(group):
             ax.scatter(group["x_location"], group["y_location"], s=size, color=shade, linewidths=0,
                        label=name if color in ("structure", "metadomain") else None)
-    for outline, style in outlines:
-        if outline is not None:
-            ax.plot(*outline, ls=style, color=INK, lw=1)
+    for outline, _, edge, width in outlines:
+        ax.plot(*outline, color=edge, lw=width)
     if gene:
         ax.scatter(ringed["x_location"], ringed["y_location"], s=max(30, 8 * size), facecolors="none", edgecolors=INK,
                    linewidths=1.2, label=gene)
@@ -183,6 +193,10 @@ def _interactive_cell(points: pd.DataFrame, ringed: pd.DataFrame, gene: Optional
     import plotly.graph_objects as go
 
     fig, owner = go.Figure(), []
+    outlines = [entry for entry in outlines if entry[0] is not None]
+    for outline, fill, _, _ in outlines:
+        fig.add_scatter(x=outline[0], y=outline[1], mode="lines", fill="toself", fillcolor=fill, hoverinfo="skip",
+                        showlegend=False, line=dict(width=0))
     views = [v for v in _VIEWS if v != "structure" or "subcellular_annotation" in points]
     for view in views:
         labels, colors = _view(points, view)
@@ -196,17 +210,14 @@ def _interactive_cell(points: pd.DataFrame, ringed: pd.DataFrame, gene: Optional
                             else "%{text}<extra></extra>",
                             visible=view == color, showlegend=view in ("structure", "metadomain"))
             owner.append(view)
-    fixed = 0
-    for outline, dash in outlines:
-        if outline is not None:
-            fig.add_scatter(x=outline[0], y=outline[1], mode="lines", hoverinfo="skip", showlegend=False,
-                            line=dict(color=INK, width=1.5, dash="dot" if dash == "dotted" else dash))
-            fixed += 1
+    for outline, _, edge, width in outlines:
+        fig.add_scatter(x=outline[0], y=outline[1], mode="lines", hoverinfo="skip", showlegend=False,
+                        line=dict(color=edge, width=1.5 * width))
     if gene:
         fig.add_scatter(x=ringed["x_location"], y=ringed["y_location"], mode="markers", name=gene, hoverinfo="skip",
                         marker=dict(size=12, color="rgba(0,0,0,0)", line=dict(color=INK, width=1.5)))
-        fixed += 1
-    buttons = [dict(label=_VIEWS[view], method="update", args=[{"visible": [o == view for o in owner] + [True] * fixed}])
+    below, above = [True] * len(outlines), [True] * (len(outlines) + bool(gene))
+    buttons = [dict(label=_VIEWS[view], method="update", args=[{"visible": below + [o == view for o in owner] + above}])
                for view in views]
     fig.update_layout(
         updatemenus=[dict(type="buttons", direction="right", buttons=buttons, active=views.index(color), x=0, y=1.12, xanchor="left")],

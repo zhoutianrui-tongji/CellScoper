@@ -62,7 +62,7 @@ plot_cell("sample_out", cell, gene="FOXA1")  # 圈出该细胞中的一个基因
 plot_cell("sample_out", cell, interactive=True)  # Plotly
 ```
 
-画出一个细胞的全部转录本，以及细胞轮廓（实线）和细胞核轮廓（虚线）。返回 Matplotlib 坐标轴；`interactive=True` 时返回 Plotly 图。
+画出一个细胞的全部转录本和细胞轮廓，细胞核区域加底色。返回 Matplotlib 坐标轴；`interactive=True` 时返回 Plotly 图。
 
 | 参数 | 含义 |
 | --- | --- |

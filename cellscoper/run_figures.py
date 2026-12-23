@@ -9,9 +9,8 @@
 05 LENS 信号 vs 打乱    06 MetaDomain      07 注释验证        08 标签占比 vs RNA 深度
 09 示例细胞            10 示例细胞的 LENS 表示（前 3 个主成分 → RGB）
 
-样式：所有图共用 STYLE（只在画图时生效，不改全局 rcParams）。颜色取自参考调色板并用校验脚本检查过：
-核内结构 4 色两两可分、胞质 2 色可分（色盲 ΔE ≥ 16）；MetaDomain 3 色红绿色盲 ΔE 6.9，示例细胞里
-另用点形状区分。单系列用蓝色，对照（打乱基因、删除前）用灰色。
+样式：所有图共用 STYLE（只在画图时生效，不改全局 rcParams）和下面的一套颜色；``plot_cell`` 与示例也用这套颜色。
+MetaDomain 在示例细胞里另用点形状区分。单系列用蓝色，对照（打乱基因、删除前）用灰色。
 """
 from __future__ import annotations
 
@@ -31,19 +30,24 @@ from matplotlib.lines import Line2D
 FIGURES_DIR = "figures"
 _LOG = logging.getLogger("cellscoper")
 
-INK, INK2, MUTED, GRID = "#0b0b0b", "#52514e", "#8a8985", "#ebeae6"
-ACCENT, NULL = "#2a78d6", "#b4b2ab"
-DIVERGING = matplotlib.colormaps["RdBu_r"]   # 与论文图统一：红 = 高，蓝 = 低
-SEQUENTIAL = LinearSegmentedColormap.from_list("cellscoper_blue", ["#cde2fb", "#86b6ef", "#2a78d6", "#1c5cab", "#0d366b"])
+INK, INK2, MUTED, GRID = "#202e3b", "#52606d", "#8a949e", "#e6eaee"
+ACCENT, NULL = "#28549b", "#b8c0c8"
+DIVERGING = LinearSegmentedColormap.from_list("cellscoper_effect", ["#18558c", "#427caf", "#66a6d3", "#b7d2e9", "#ffffff", "#f9c0c0", "#ea8085", "#c5525a", "#9f1e32"])  # 红 = 高，蓝 = 低
+SEQUENTIAL = LinearSegmentedColormap.from_list("cellscoper_level", ["#fff7f5", "#fcd0c8", "#f5a89b", "#e97f70", "#cd5e57", "#b13c3f", "#951329"])
 
-# 同一结构在所有图里同色（核内 4 色、胞质 2 色分别两两可分；Nucleus/Cytosol 为中性灰）
+# 全部图共用的一套颜色：同一结构、同一 MetaDomain 在所有图里同色（Nucleus/Cytosol 是没有结构标签的 RNA，用灰色）
 STRUCTURE_COLOURS = {
-    "Nucleus": "#a19f99", "Cytosol": "#dcdbd6",
-    "Nucleolus": "#e87ba4", "Lamina": "#008300", "Nuclear Pore": "#eda100", "Nuclear Speckle": "#6250d6",
-    "ER": "#eb6834", "Mitochondria": "#2a78d6",
+    "Nucleus": "#aeaabd", "Cytosol": "#cfcdc8",
+    "Nucleolus": "#d89b28", "Lamina": "#c86b98", "Nuclear Pore": "#5a4a9c", "Nuclear Speckle": "#2a9d7c",
+    "ER": "#3b76b8", "Mitochondria": "#d96b38",
 }
-_FALLBACK = ["#1baf7a", "#e34948", "#52514e"]
-_DOMAIN_COLOURS = ["#1baf7a", "#e34948", "#eda100", "#6250d6", "#008300", "#e87ba4"]
+_FALLBACK = ["#2b7f8c", "#9e1f32", "#52606d"]
+DOMAIN_COLOURS = ["#7b62a8", "#6d8c3a", "#b8497c", "#9a7423", "#2b7f8c", "#52606d"]
+BACKGROUND_COLOUR = "#cfcdc8"
+# MetaSpot 只需与相邻的区分：8 个色相各深浅两档
+METASPOT_COLOURS = ["#a98bc9", "#dd8fa2", "#d9b44a", "#86b896", "#7fa6d0", "#6bb3aa", "#dba46a", "#93a8c4",
+                    "#7f5fa6", "#b95f78", "#b08a22", "#5a9170", "#4f7cae", "#3f8a82", "#b57a3c", "#667ea0"]
+CELL_FILL, NUCLEUS_FILL = "#f6f3ee", "#ece8f3"
 _DOMAIN_MARKERS = ["o", "^", "s", "D", "v", "P"]
 
 
@@ -765,7 +769,6 @@ def plot_example_cells(out_dir: str, rows: pd.DataFrame, cell_bounds: Optional[p
     _header(fig, "Example cells, chosen only by RNA depth (10–97% quantiles)",
             "Columns: raw transcripts (grey outline = cell, blue line = nucleus) → MetaSpots (one colour each) → "
             "final structure label → MetaDomain")
-    rng = np.random.default_rng(0)
     seen_labels: dict = {}
     seen_domains: set = set()
     by_cell = {c: g for c, g in rows.groupby(rows["cell_id"].astype(str), observed=True)}
@@ -788,15 +791,15 @@ def plot_example_cells(out_dir: str, rows: pd.DataFrame, cell_bounds: Optional[p
                 ax.scatter(x, y, s=1.2, c=INK2, linewidths=0, rasterized=True)
             elif col == "metaspot":
                 codes = pd.factorize(pts[col])[0]
-                palette = rng.random((codes.max() + 1, 3)) * 0.75 + 0.15
-                ax.scatter(x, y, s=1.2, c=palette[codes], linewidths=0, rasterized=True)
+                ax.scatter(x, y, s=1.2, c=[METASPOT_COLOURS[k % len(METASPOT_COLOURS)] for k in codes], linewidths=0,
+                           rasterized=True)
             elif col == "meta-domain":
                 md = pd.to_numeric(pts[col], errors="coerce").fillna(-1).astype(int).to_numpy()
-                ax.scatter(x[md < 0], y[md < 0], s=1.2, c=STRUCTURE_COLOURS["Cytosol"], linewidths=0, rasterized=True)
+                ax.scatter(x[md < 0], y[md < 0], s=1.2, c=BACKGROUND_COLOUR, linewidths=0, rasterized=True)
                 for k in np.unique(md[md >= 0]):
                     m = md == k
                     ax.scatter(x[m], y[m], s=4, marker=_DOMAIN_MARKERS[k % len(_DOMAIN_MARKERS)],
-                               c=_DOMAIN_COLOURS[k % len(_DOMAIN_COLOURS)], linewidths=0, rasterized=True)
+                               c=DOMAIN_COLOURS[k % len(DOMAIN_COLOURS)], linewidths=0, rasterized=True)
                     seen_domains.add(int(k))
             else:
                 lab = pts[col].astype(str).to_numpy()
@@ -818,7 +821,7 @@ def plot_example_cells(out_dir: str, rows: pd.DataFrame, cell_bounds: Optional[p
     handles = [Line2D([], [], marker="o", ls="", ms=6, color=seen_labels[k], label=k)
                for k in sorted(seen_labels, key=lambda k: order.index(k) if k in order else 99)]
     handles += [Line2D([], [], marker=_DOMAIN_MARKERS[k % len(_DOMAIN_MARKERS)], ls="", ms=6,
-                       color=_DOMAIN_COLOURS[k % len(_DOMAIN_COLOURS)], label=f"MD{k}") for k in sorted(seen_domains)]
+                       color=DOMAIN_COLOURS[k % len(DOMAIN_COLOURS)], label=f"MD{k}") for k in sorted(seen_domains)]
     if handles:
         fig.legend(handles=handles, loc="lower center", ncol=min(len(handles), 11), fontsize=8.5, handletextpad=0.2,
                    columnspacing=1.2)

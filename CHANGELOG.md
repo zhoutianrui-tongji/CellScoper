@@ -7,6 +7,10 @@ All notable changes to this project are documented in this file. The format is b
 
 ### Changed
 - The page that zooms into one cell shows a cell in which all four structures are easy to see, and says that it was picked.
+- `plot_cell`, the diagnostic figures, the examples and the documentation share one set of colors, the same as in the
+  workflow figure: ER blue, mitochondria orange, speckles green, lamina pink, nucleolus yellow. ER and mitochondria had
+  the opposite colors before. `plot_cell` shades the cell and the nucleus instead of drawing a dotted nucleus. Labels and
+  tables are unchanged.
 
 ### Fixed
 - The gene lookup at the end of that page uses `XBP1`. `MALAT1` is not in the example data.
