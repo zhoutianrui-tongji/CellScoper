@@ -15,7 +15,7 @@ The [documentation](https://zhoutianrui-tongji.github.io/CellScoper/xenium/) sho
 
 The files come from 10x Genomics, [Preview Data: FFPE Human Lymph Node with 5K Pan Tissue and Pathways Panel](https://www.10xgenomics.com/datasets/preview-data-xenium-prime-gene-expression), licensed under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-We cut a 600 × 600 µm region (4,995 cells) and kept the layout of a Xenium output folder. `transcripts.parquet` keeps the raw rows of the region, including control probes, low-quality transcripts and transcripts outside cells, and the columns that the notebook uses. The boundary files hold the outlines of the same cells. `cell_types.csv` has the cell type of each cell from the dataset.
+We cut a 500 × 500 µm region (4,949 cells) and kept the layout of a Xenium output folder. `transcripts.parquet` keeps the raw rows of the region, including control probes, low-quality transcripts and transcripts outside cells, and the columns that the notebook uses. The boundary files hold the outlines of the same cells. `cell_types.csv` has the cell type of each cell from the dataset. We compared 400 random windows of about 4,900 cells and took the one with the most RNA per cell among those with at least 250 cells of each compared type.
 
 ### `atera/`: human breast cancer
 
