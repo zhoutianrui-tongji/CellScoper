@@ -48,7 +48,7 @@ cd CellScoper
     如需用同一版本重复分析，可以按标签安装某个[发布版本](https://github.com/zhoutianrui-tongji/CellScoper/releases)。这种方式只安装程序，不含示例数据：
 
     ```bash
-    python -m pip install "git+https://github.com/zhoutianrui-tongji/CellScoper.git@v1.3.0"
+    python -m pip install "git+https://github.com/zhoutianrui-tongji/CellScoper.git@v1.3.1"
     ```
 
     `cellscoper --version` 显示已安装的版本，`run_manifest.json` 记录每次运行所用的版本。

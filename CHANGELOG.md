@@ -5,6 +5,11 @@ All notable changes to this project are documented in this file. The format is b
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-23
+
+Labels and tables are the same as in 1.3.0 for the same input and configuration. Resuming an output directory of an
+earlier version reruns all stages, because checkpoints are tied to the source files.
+
 ### Added
 - Documentation: how to convert a CosMx export into the three input tables, a page with all command options and the
   functions for results, how gene names of mouse and other species are matched, and how to install a fixed version.
