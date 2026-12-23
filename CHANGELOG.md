@@ -12,6 +12,9 @@ All notable changes to this project are documented in this file. The format is b
 - Menu entries and page titles of the examples match, their figures have text descriptions, and the same cell type has
   the same color in both cell type comparisons.
 
+- The Xenium example uses a deeper region of the same lymph node: 281 instead of 148 transcripts in the median cell, so
+  that structures can be measured in about 90% of the cells instead of 64%.
+
 ### Fixed
 - The Xenium example said that only the order of the top three cell types depends on the depth window. It is the top four.
 
