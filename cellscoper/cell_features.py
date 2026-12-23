@@ -98,7 +98,8 @@ def label_shares(points: pd.DataFrame, label_col: str, features: Sequence[str], 
         b = base[keep]
         parts.append(b.assign(feature=str(feat), metaspot_share=sp[keep] / b.n_metaspots.to_numpy(),
                               transcript_share=tx[keep] / b.n_transcripts.to_numpy()))
-    return pd.concat(parts, ignore_index=True) if parts else base.iloc[:0]
+    return pd.concat(parts, ignore_index=True) if parts else base.iloc[:0].assign(
+        feature=pd.Series(dtype=object), metaspot_share=np.nan, transcript_share=np.nan)
 
 
 def _pair_parts_one_side(xyz: np.ndarray, code: np.ndarray, weights: np.ndarray, radius: float) -> Tuple[int, np.ndarray, np.ndarray]:

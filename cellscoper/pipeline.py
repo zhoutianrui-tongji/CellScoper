@@ -34,6 +34,7 @@ from .run_figures import FIGURES_DIR, plot_lens_training
 from .composition import _LocalCompositionModel, build_composition_embeddings
 from .config import fingerprint_modules_set, fingerprint_stage, load_params_yaml, resolve_annotation_configuration
 from .geometry import build_point_geometry_v2
+from .input_checks import COORDINATE_CHECK_CELLS, check_coordinates, check_reference_genes, check_shared_cells
 from .io import read_boundaries, read_spatial_transcripts, save_checkpoint
 from .keys import COMPACT_STRING_COLS, METASPOT_COL, METASPOT_LOCAL_COL, LENS_REP, TRANSCRIPT_WORKING_COLS
 from .logging_utils import setup_logger
@@ -78,7 +79,14 @@ def preprocess(
         & set(nucleus_df["cell_id"].dropna())
     )
 
+    check_shared_cells(cell_values, cell_df["cell_id"].unique(), nucleus_df["cell_id"].unique())
+
     keep_cell = pd.Index(cell_values).isin(list(common_cells))
+    kept = np.flatnonzero(keep_cell)
+    checked = np.zeros(len(cell_values), bool)
+    checked[kept[::max(1, len(kept) // COORDINATE_CHECK_CELLS)]] = True
+    check_coordinates(spatial_df.loc[(row_cell >= 0) & checked[np.maximum(row_cell, 0)], ["cell_id", "x_location", "y_location"]],
+                      cell_df, nucleus_df)
     spatial_df = spatial_df[(row_cell >= 0) & keep_cell[np.maximum(row_cell, 0)]].copy()
     cell_df = cell_df[cell_df["cell_id"].isin(common_cells)].copy()
     nucleus_df = nucleus_df[nucleus_df["cell_id"].isin(common_cells)].copy()
@@ -946,6 +954,8 @@ def _run_pipeline_impl(
             preproc_cache = None
             logger.info("Resume: skipping load_inputs and preprocess (checkpoint available)")
 
+        if enable_annotation:
+            check_reference_genes(spatial_df["feature_name"].unique(), resolve_annotation_configuration(cfg or {}))
         if progress_callback: progress_callback("Core pipeline modules")
         try:
             adata1, adata2, final_data = build_anndata(

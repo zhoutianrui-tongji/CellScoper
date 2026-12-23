@@ -70,8 +70,17 @@ Once finished, open `sample_out/OUTPUT_GUIDE.md` to review cell and transcript t
 ??? question "PyTorch uses CPU only (`torch.cuda.is_available()` is `False`)"
     Reinstall the CUDA wheel matching your NVIDIA driver from [PyTorch](https://pytorch.org/get-started/locally/) inside `cellscoper-env`.
 
-??? question "Zero cells remain after preprocessing"
-    Verify that `cell_id` values match identically across all three tables — check string vs. integer types, leading zeros, and sample suffixes.
+??? question "`No cell_id is present in all three tables`"
+    The message shows example IDs from each table. Make them identical: look for sample prefixes or suffixes, leading zeros, and IDs saved as decimals (`12.0` instead of `12`).
+
+??? question "`... do not share the coordinate system of the transcripts`"
+    The message shows where the transcripts and the outline of one cell lie. If the numbers differ by a constant factor, one table is in pixels and another in µm: convert them all to [µm](inputs.md). If x and y are exchanged, swap the two columns of that table.
+
+??? question "`None of the ... measured genes is in the reference for structure labels`"
+    `feature_name` usually holds Ensembl IDs in this case. [Convert them to gene symbols](inputs.md#gene-names). To find MetaDomains without structure labels, set `annotation.enable: false` in the `--config` file.
+
+??? question "Fewer cells than expected in the results"
+    A cell needs transcripts, a cell outline and a nucleus outline. The `Cells kept` line in the log says how many cells were kept and how many lack an outline.
 
 ??? question "All MetaSpots have `meta-domain = -1`"
     Very small or shallow subsets may not pass split-half reproducibility. Try a larger tissue region or cells with higher transcript depth.

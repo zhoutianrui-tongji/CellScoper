@@ -15,6 +15,7 @@ from typing import Any, Dict, Iterator, List, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from .input_checks import COORDINATE_CHECK_CELLS, check_coordinates, check_shared_cells
 from .io import _is_parquet, _normalize_nucleus_flag, _table_columns, read_boundaries
 
 READ_BATCH_ROWS = 16 * 2**20
@@ -109,8 +110,7 @@ def partition_input(spatial_path: str, cell_path: str, nucleus_path: str, direct
     names = book.names
     keep = pd.Index(names).isin(cell_bounds["cell_id"]) & pd.Index(names).isin(nucleus_bounds["cell_id"])
     kept = np.flatnonzero(keep)
-    if not len(kept):
-        raise ValueError("no cell is present in the transcript, cell boundary and nucleus boundary tables")
+    check_shared_cells(names, cell_bounds["cell_id"].unique(), nucleus_bounds["cell_id"].unique())
     order = np.array(sorted(kept, key=lambda i: names[i] + ":"), np.int64)  # 排序后的细胞 -> 首次出现编号
     cell_of = np.full(len(names), -1, np.int64)
     cell_of[order] = np.arange(len(order))
@@ -121,7 +121,7 @@ def partition_input(spatial_path: str, cell_path: str, nucleus_path: str, direct
     positions = ["x_location", "y_location"] + (["z_location"] if "z_location" in available else [])
     columns = ["cell_id", "feature_name"] + positions + (["overlaps_nucleus"] if has_flag else [])
     files = {}
-    genes, row = _Codebook(), 0
+    genes, row, checked = _Codebook(), 0, False
     try:
         for batch in _batches(spatial_path, columns):
             cell = cell_of[book.encode(*_dictionary(batch.column("cell_id"), "cell_id", strip=True))]
@@ -136,6 +136,13 @@ def partition_input(spatial_path: str, cell_path: str, nucleus_path: str, direct
                 values[name] = x
             if has_flag:
                 values["overlaps_nucleus"] = _flags(batch.column("overlaps_nucleus"))[use]
+            if not checked and len(use):
+                checked = True
+                present = np.unique(values["cell"])
+                row_in_sample = np.isin(values["cell"], present[::max(1, len(present) // COORDINATE_CHECK_CELLS)])
+                check_coordinates(pd.DataFrame({"cell_id": names[order][values["cell"][row_in_sample]],
+                                                **{name: values[name][row_in_sample] for name in ("x_location", "y_location")}}),
+                                  cell_bounds, nucleus_bounds)
             row += batch.num_rows
             shard = shard_of[values["cell"]]
             by_shard = np.argsort(shard, kind="stable")
