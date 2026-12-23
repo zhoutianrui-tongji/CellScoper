@@ -62,7 +62,7 @@ plot_cell("sample_out", cell, gene="FOXA1")  # a gene of this cell, ringed
 plot_cell("sample_out", cell, interactive=True)  # Plotly
 ```
 
-Draws every transcript of one cell, with the cell outline (solid) and the nucleus outline (dotted). Returns Matplotlib axes, or a Plotly figure with `interactive=True`.
+Draws every transcript of one cell, inside the outline of the cell. The nucleus is shaded. Returns Matplotlib axes, or a Plotly figure with `interactive=True`.
 
 | Argument | Meaning |
 | --- | --- |

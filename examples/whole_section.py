@@ -2,12 +2,13 @@ import argparse
 import json
 from pathlib import Path
 
-from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 import numpy as np
 import pandas as pd
 import pyarrow.dataset as ds
+
+from cellscoper.run_figures import BACKGROUND_COLOUR, DOMAIN_COLOURS, INK, SEQUENTIAL, STRUCTURE_COLOURS
 
 
 def section_map(run: Path, vertices: pd.DataFrame) -> pd.DataFrame:
@@ -62,7 +63,7 @@ def render(run: Path, boundaries: Path, output: Path) -> None:
         f"Tile with {tiles['size'].iloc[selected]} cell centers ({x:.3f}, {y:.3f}), {points.cell_id.nunique()} cells, {len(points):,} transcripts"
     )
 
-    ink = "#14213D"
+    ink = INK
     fig = Figure(figsize=(15, 5.4), facecolor="white")
     fig.subplots_adjust(left=0.025, right=0.975, bottom=0.22, top=0.86, wspace=0.08)
     whole, domains, labels = fig.subplots(1, 3, gridspec_kw={"width_ratios": [1.65, 1, 1]})
@@ -70,32 +71,20 @@ def render(run: Path, boundaries: Path, output: Path) -> None:
         ax.set_title(title, fontsize=16, fontweight="bold", color=ink, pad=13)
         ax.set_aspect("equal")
         ax.set_axis_off()
-    cmap = LinearSegmentedColormap.from_list(
-        "share", ["#e4eef6", "#75d8cf", "#008d8b", "#20438c", "#361451"]
-    )
     layer = whole.scatter(
-        xy.vertex_x, xy.vertex_y, c=cells.share, s=1.7, linewidths=0, cmap=cmap, vmin=0, vmax=0.6
+        xy.vertex_x, xy.vertex_y, c=cells.share, s=1.7, linewidths=0, cmap=SEQUENTIAL, vmin=0, vmax=0.6
     )
     whole.invert_yaxis()
     whole.margins(0.01)
     whole.scatter(x, y, marker="o", s=190, edgecolors="white", facecolors="none", linewidths=4)
-    whole.scatter(x, y, marker="o", s=190, edgecolors="#e94b2c", facecolors="none", linewidths=2)
+    whole.scatter(x, y, marker="o", s=190, edgecolors=ink, facecolors="none", linewidths=2)
     bar = fig.colorbar(layer, cax=fig.add_axes([0.084, 0.141, 0.288, 0.022]), orientation="horizontal")
     bar.outline.set_visible(False)
     bar.set_ticks([0, 0.2, 0.4, 0.6], labels=["0", "20%", "40%", "≥60%"])
     bar.set_label("Share of MetaSpots assigned to a domain per cell", color=ink, fontsize=10)
     points["meta-domain"] = points["meta-domain"].astype(int)
-    domain_colors = {-1: "#d3dee8", 0: "#1354d8", 1: "#ef5739", 2: "#008e80"}
-    label_colors = {
-        "Nucleus": "#7c90a6",
-        "Cytosol": "#d7dfe9",
-        "ER": "#008399",
-        "OMM": "#d6466d",
-        "Mitochondria": "#d6466d",
-        "Lamina": "#d48a00",
-        "Nuclear Speckle": "#84429f",
-        "Nucleolus": "#34236e",
-    }
+    domain_colors = {-1: BACKGROUND_COLOUR, **dict(enumerate(DOMAIN_COLOURS))}
+    label_colors = {**STRUCTURE_COLOURS, "OMM": STRUCTURE_COLOURS["Mitochondria"]}
     outlines = vertices[vertices.cell_id.isin(points.cell_id.unique())]
     for ax, field, colors in [
         (domains, "meta-domain", domain_colors),
