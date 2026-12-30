@@ -6,6 +6,8 @@ All notable changes to this project are documented in this file. The format is b
 ## [Unreleased]
 
 ### Changed
+- The installation page gives the install time and disk space, checks the GPU right after installation, and has the command
+  that installs PyTorch 2.5.1 for computers whose NVIDIA driver is too old for the latest PyTorch.
 - Examples: a new figure compares the MetaDomains, which use no reference genes, with the structure labels, in the 1,000
   cells and in the whole section. Shares of single genes are shown next to the share of all genes, and `WSB1` is an
   example of a gene whose location differs between cell types.

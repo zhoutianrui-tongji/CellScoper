@@ -20,6 +20,14 @@ cd CellScoper
     cellscoper --version
     ```
 
+    Check that PyTorch can use the GPU:
+
+    ```bash
+    python -c "import torch; print(torch.cuda.is_available())"
+    ```
+
+    If a GPU computer prints `False`, [install a PyTorch build that matches its driver](#pytorch-cpu-only). Otherwise the run continues on the CPU and training takes much longer.
+
     Run the bundled 1,000-cell Atera subset from the repository root (or replace the paths with your own [CSV or Parquet files](inputs.md)):
 
     ```bash
@@ -53,11 +61,13 @@ cd CellScoper
 
     `cellscoper --version` prints the installed version, and `run_manifest.json` records the version of each run.
 
-!!! info "Expected run time"
+!!! info "Expected install and run time"
+    A new Conda installation takes about 11 minutes at a download speed of 7 MB/s, most of it for PyTorch and its CUDA libraries, and uses 6.4 GB of disk space.
+
     The 1,000-cell example (2.8 million transcripts) takes about 5 minutes on an NVIDIA RTX 3090 (24 GB). The 32-cell notebook check takes about 1 minute on CPU.
 
-!!! tip "Example data and GPU check"
-    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, set `quick = True` in the notebook [Inside a cell](tutorial.ipynb). To verify GPU visibility before a run, run `python -c "import torch; print(torch.cuda.is_available())"`. Minimum versions are listed in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). See [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt) for a tested environment.
+!!! tip "Example data and tested versions"
+    The repository includes the 1,000-cell Atera dataset in `examples/atera/`. For a quick 32-cell CPU check, set `quick = True` in the notebook [Inside a cell](tutorial.ipynb). Minimum versions are listed in [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt). See [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt) for a tested environment.
 
 ## Check the run
 
@@ -67,8 +77,16 @@ Once finished, open `sample_out/OUTPUT_GUIDE.md` to review cell and transcript t
 
 ## Troubleshooting
 
+<a id="pytorch-cpu-only"></a>
+
 ??? question "PyTorch uses CPU only (`torch.cuda.is_available()` is `False`)"
-    Reinstall the CUDA wheel matching your NVIDIA driver from [PyTorch](https://pytorch.org/get-started/locally/) inside `cellscoper-env`.
+    pip installs the latest PyTorch, which may need a newer NVIDIA driver than yours. Inside `cellscoper-env`, install the tested version, built for CUDA 12.4:
+
+    ```bash
+    python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+    ```
+
+    This version works with driver 560.28 (CUDA 12.6) and Python 3.11. `nvidia-smi` shows your driver and the highest CUDA version it supports. For other drivers, choose a build from [PyTorch](https://pytorch.org/get-started/previous-versions/). Then repeat the GPU check; it should print `True`.
 
 ??? question "`No cell_id is present in all three tables`"
     The message shows example IDs from each table. Make them identical: look for sample prefixes or suffixes, leading zeros, and IDs saved as decimals (`12.0` instead of `12`).
