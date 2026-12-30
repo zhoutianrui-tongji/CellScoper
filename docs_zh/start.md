@@ -20,6 +20,14 @@ cd CellScoper
     cellscoper --version
     ```
 
+    检查 PyTorch 能否使用 GPU：
+
+    ```bash
+    python -c "import torch; print(torch.cuda.is_available())"
+    ```
+
+    如果电脑有 GPU 却显示 `False`，请[安装与驱动匹配的 PyTorch](#pytorch-cpu-only)。否则程序会改用 CPU 继续运行，训练时间会长很多。
+
     在仓库根目录直接运行自带的 1,000 细胞 Atera 子集（也可替换为自己的 [CSV 或 Parquet 输入文件](inputs.md)）：
 
     ```bash
@@ -53,11 +61,13 @@ cd CellScoper
 
     `cellscoper --version` 显示已安装的版本，`run_manifest.json` 记录每次运行所用的版本。
 
-!!! info "预计耗时"
+!!! info "预计安装和运行时间"
+    全新 Conda 安装在下载速度 7 MB/s 时约需 11 分钟，大部分时间用于下载 PyTorch 及其 CUDA 库，占用 6.4 GB 磁盘空间。
+
     1,000 细胞示例（280 万条转录本）在 NVIDIA RTX 3090（24 GB）上约需 5 分钟；32 细胞的 Notebook 校验用 CPU 约需 1 分钟。
 
-!!! tip "内置示例免下载与 GPU 自检"
-    仓库 `examples/atera/` 已自带 1,000 细胞 Atera 示例数据。若只想用 CPU 验证安装，可打开 [看看一个细胞的内部](tutorial.ipynb) 这个 notebook，把 `quick` 设为 `True`（32 细胞模式）。运行前可用 `python -c "import torch; print(torch.cuda.is_available())"` 检查 PyTorch 是否已识别 GPU；最低依赖版本见 [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt)，测试环境的版本见 [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt)。
+!!! tip "内置示例与测试版本"
+    仓库 `examples/atera/` 已自带 1,000 细胞 Atera 示例数据。若只想用 CPU 验证安装，可打开 [看看一个细胞的内部](tutorial.ipynb) 这个 notebook，把 `quick` 设为 `True`（32 细胞模式）。最低依赖版本见 [requirements.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements.txt)，测试环境的版本见 [requirements-tested.txt](https://github.com/zhoutianrui-tongji/CellScoper/blob/main/requirements-tested.txt)。
 
 ## 检查运行结果
 
@@ -67,8 +77,16 @@ cd CellScoper
 
 ## 常见问题排查
 
+<a id="pytorch-cpu-only"></a>
+
 ??? question "PyTorch 仅使用 CPU（`torch.cuda.is_available()` 返回 `False`）"
-    请在 `cellscoper-env` 中按本机驱动版本重新安装对应 CUDA 版本的 [PyTorch](https://pytorch.org/get-started/locally/)。
+    pip 会安装最新版 PyTorch，它需要的 NVIDIA 驱动可能比本机的新。请在 `cellscoper-env` 中安装测试过的版本（基于 CUDA 12.4）：
+
+    ```bash
+    python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu124
+    ```
+
+    该版本在驱动 560.28（CUDA 12.6）和 Python 3.11 上可用。`nvidia-smi` 会显示本机驱动版本及其支持的最高 CUDA 版本；其他驱动请从 [PyTorch](https://pytorch.org/get-started/previous-versions/) 选择对应版本。装好后重新检查 GPU，应显示 `True`。
 
 ??? question "报错 `No cell_id is present in all three tables`"
     三张表没有共同的细胞编号。报错会列出每张表的编号示例，请改成完全一致：留意样本前缀或后缀、前导零，以及被存成小数的编号（`12.0` 与 `12`）。
